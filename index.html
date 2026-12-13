@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0B1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="AIザップ" />
+  <meta name="description" content="40代男性のためのAI筋トレ＆ストレッチ相棒アプリ。週ごとのメニュー提案と図解タイマーで無理なく体を改善。" />
+  <title>AIザップ | 40代男性のAI筋トレ＆ストレッチ相棒</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <div id="app-shell">
+    <!-- ==================== 初回オンボーディング画面 ==================== -->
+    <section id="onboarding-view" class="onboarding hidden" aria-label="初期設定">
+      <div class="onboarding-inner">
+        <header class="ob-header">
+          <div class="brand-badge">
+            <span class="brand-bolt" aria-hidden="true">⚡</span>
+            <span class="brand-name">AIザップ</span>
+          </div>
+          <div class="ob-progress-wrap">
+            <div class="ob-step-dots" id="ob-step-dots">
+              <span class="dot active"></span>
+              <span class="dot"></span>
+              <span class="dot"></span>
+              <span class="dot"></span>
+            </div>
+            <span class="ob-step-label" id="ob-step-label">STEP 1 / 4</span>
+          </div>
+        </header>
+
+        <!-- STEP 1: 基本プロフィール -->
+        <div class="ob-step active" data-step="1">
+          <div class="ob-hero">
+            <h1>40代からの体を、<br><span class="text-teal">AI相棒</span>とムリなく変える。</h1>
+            <p class="ob-sub">本名やメールアドレスは不要です。記録はすべてあなたのスマホ内だけに安全に保存されます。</p>
+          </div>
+          <div class="card form-card">
+            <div class="form-group">
+              <label for="ob-nickname">呼び名（ニックネーム）</label>
+              <input id="ob-nickname" type="text" maxlength="16" placeholder="例：タカシ / ケンジ" autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label>年代</label>
+              <div class="chip-group" id="ob-age-group">
+                <button type="button" class="chip active" data-val="40-44">40〜44歳</button>
+                <button type="button" class="chip" data-val="45-49">45〜49歳</button>
+                <button type="button" class="chip" data-val="50+">50代〜</button>
+                <button type="button" class="chip" data-val="30s">30代</button>
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="ob-weight">現在の体重 (kg) <span class="opt">任意</span></label>
+                <input id="ob-weight" type="number" step="0.1" min="40" max="150" placeholder="74.5" />
+              </div>
+              <div class="form-group">
+                <label for="ob-waist">ウエスト (cm) <span class="opt">任意</span></label>
+                <input id="ob-waist" type="number" step="0.5" min="55" max="140" placeholder="86.0" />
+              </div>
+            </div>
+            <div class="privacy-note">
+              <span class="icon-shield" aria-hidden="true">🔒</span>
+              <span>プライバシー保護：体重や記録は外部サーバーや他人に送信・保存されません。</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 2: 気になる部位選択 -->
+        <div class="ob-step" data-step="2">
+          <div class="ob-hero compact">
+            <h2>気になる身体の部位は？</h2>
+            <p class="ob-sub">複数選べます。ボディ図またはカードをタップしてください（★が一番優先したい部位）。</p>
+          </div>
+          <div class="body-selector-wrap">
+            <div class="body-map-card">
+              <svg id="ob-body-map" viewBox="0 0 220 320" class="body-map-svg" aria-label="気になる部位ボディマップ">
+                <!-- ベース人型シルエット -->
+                <g class="body-base" fill="#1E293B" stroke="#334155" stroke-width="2">
+                  <circle cx="110" cy="36" r="20"/>
+                  <rect x="102" y="55" width="16" height="14" rx="5"/>
+                  <path d="M72 72 Q110 64 148 72 L162 140 Q158 148 148 146 L140 100 L138 168 L82 168 L80 100 L72 146 Q62 148 58 140 Z"/>
+                  <path d="M82 168 L138 168 L132 298 Q123 304 116 298 L112 212 L108 212 L104 298 Q97 304 88 298 Z"/>
+                </g>
+                <!-- タップ可能な部位ホットスポット -->
+                <g class="body-hotspot" data-area="shoulder" tabindex="0" role="button" aria-label="肩・首">
+                  <ellipse cx="110" cy="70" rx="42" ry="16"/>
+                  <text x="110" y="74">肩・首</text>
+                </g>
+                <g class="body-hotspot" data-area="upper" tabindex="0" role="button" aria-label="胸・腕">
+                  <rect x="74" y="88" width="72" height="28" rx="12"/>
+                  <text x="110" y="106">胸・腕</text>
+                </g>
+                <g class="body-hotspot" data-area="belly" tabindex="0" role="button" aria-label="お腹・体幹">
+                  <rect x="82" y="120" width="56" height="36" rx="14"/>
+                  <text x="110" y="142">お腹</text>
+                </g>
+                <g class="body-hotspot" data-area="back" tabindex="0" role="button" aria-label="腰・背中">
+                  <rect x="150" y="124" width="56" height="28" rx="12"/>
+                  <line x1="138" y1="138" x2="150" y2="138" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2"/>
+                  <text x="178" y="142">腰・背中</text>
+                </g>
+                <g class="body-hotspot" data-area="hip" tabindex="0" role="button" aria-label="股関節・下半身">
+                  <rect x="78" y="164" width="64" height="58" rx="16"/>
+                  <text x="110" y="197">股関節・脚</text>
+                </g>
+                <g class="body-hotspot" data-area="recovery" tabindex="0" role="button" aria-label="全身リカバリー">
+                  <rect x="10" y="254" width="84" height="30" rx="14"/>
+                  <text x="52" y="273">全身回復</text>
+                </g>
+              </svg>
+            </div>
+            <div class="area-cards-grid" id="ob-area-cards"></div>
+          </div>
+        </div>
+
+        <!-- STEP 3: 生活スタイル＆関節ケア -->
+        <div class="ob-step" data-step="3">
+          <div class="ob-hero compact">
+            <h2>無理なく続くペースを決めましょう</h2>
+            <p class="ob-sub">40代の体づくりは「ケガをせず続けること」が最強の近道です。</p>
+          </div>
+          <div class="card form-card">
+            <div class="form-group">
+              <label>現在の運動習慣</label>
+              <div class="stack-options" id="ob-level-group">
+                <button type="button" class="option-card active" data-val="beginner">
+                  <strong>久々・ゼロからスタート</strong>
+                  <span>まずは5〜10分のやさしい負荷とストレッチ中心で</span>
+                </button>
+                <button type="button" class="option-card" data-val="moderate">
+                  <strong>ときどき運動している</strong>
+                  <span>筋トレとストレッチをバランスよく組み合わせる</span>
+                </button>
+                <button type="button" class="option-card" data-val="active">
+                  <strong>習慣あり・しっかり引き締めたい</strong>
+                  <span>体幹と大筋群へしっかり効かせるメニュー構成</span>
+                </button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>1回にかけられる目安時間</label>
+              <div class="chip-group" id="ob-minutes-group">
+                <button type="button" class="chip" data-val="5">5分</button>
+                <button type="button" class="chip active" data-val="10">10分</button>
+                <button type="button" class="chip" data-val="15">15分</button>
+                <button type="button" class="chip" data-val="20">20分</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>週の目標トレーニング日数</label>
+              <div class="chip-group" id="ob-days-group">
+                <button type="button" class="chip" data-val="3">週3日</button>
+                <button type="button" class="chip active" data-val="4">週4日</button>
+                <button type="button" class="chip" data-val="5">週5日</button>
+                <button type="button" class="chip" data-val="7">毎日（軽め込）</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>食事管理の方向性</label>
+              <div class="chip-group" id="ob-diet-group">
+                <button type="button" class="chip active" data-val="lean">ゆる引き締め</button>
+                <button type="button" class="chip" data-val="cut">しっかり減量</button>
+                <button type="button" class="chip" data-val="bulk">筋肉アップ</button>
+                <button type="button" class="chip" data-val="maintain">現状維持・健康</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>持っているトレーニング道具（複数可）</label>
+              <div class="chip-group" id="ob-equipment-group">
+                <button type="button" class="chip active" data-val="none">道具なし（自重のみ）</button>
+                <button type="button" class="chip" data-val="pullup_bar">懸垂バー・ぶら下がり器</button>
+                <button type="button" class="chip" data-val="dumbbell">ダンベル</button>
+                <button type="button" class="chip" data-val="band">チューブ</button>
+                <button type="button" class="chip" data-val="ab_roller">腹筋ローラー</button>
+                <button type="button" class="chip" data-val="foam_roller">フォームローラー</button>
+                <button type="button" class="chip" data-val="balance_ball">バランスボール</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="ob-custom-equipment">その他の所持道具 <span class="opt">任意・AI提案に反映</span></label>
+              <input id="ob-custom-equipment" type="text" maxlength="60" placeholder="例：プッシュアップバー、ケトルベル、ベンチ" />
+            </div>
+            <div class="form-group">
+              <label>気をつけたい関節・痛み（複数可）</label>
+              <div class="chip-group" id="ob-joint-group">
+                <button type="button" class="chip active" data-val="none">特になし</button>
+                <button type="button" class="chip" data-val="lower_back">腰に不安</button>
+                <button type="button" class="chip" data-val="knee">膝に不安</button>
+                <button type="button" class="chip" data-val="shoulder">肩に痛み</button>
+                <button type="button" class="chip" data-val="neck">首の張り</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 4: AI接続方式 -->
+        <div class="ob-step" data-step="4">
+          <div class="ob-hero compact">
+            <h2>AIトレーナーの接続方法</h2>
+            <p class="ob-sub">あとから「設定」画面でいつでも切り替えられます。まずは内蔵AIですぐ始めることも可能です。</p>
+          </div>
+          <div class="card form-card">
+            <div class="stack-options" id="ob-aimode-group">
+              <button type="button" class="option-card active" data-val="builtin">
+                <strong>まずは内蔵スマートAIですぐ体験（設定不要）</strong>
+                <span>部位・時間・関節配慮に合わせた本格週次プランを即時生成</span>
+              </button>
+              <button type="button" class="option-card" data-val="gas">
+                <strong>GAS AI仲介サーバー（身内シェア用・推奨）</strong>
+                <span>管理人が用意したURLと合言葉でGemini 4に接続（APIキー不要）</span>
+              </button>
+              <button type="button" class="option-card" data-val="direct">
+                <strong>自分のGemini APIキーで直接接続</strong>
+                <span>あなたのAPIキーをスマホ内に保存して直接Gemini 4を呼び出し</span>
+              </button>
+            </div>
+
+            <div id="ob-gas-fields" class="sub-fields hidden">
+              <div class="form-group">
+                <label for="ob-gas-url">GAS ウェブアプリURL</label>
+                <input id="ob-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+              </div>
+              <div class="form-group">
+                <label for="ob-passcode">合言葉（招待パスコード）</label>
+                <input id="ob-passcode" type="password" placeholder="合言葉を入力" />
+              </div>
+            </div>
+
+            <div id="ob-direct-fields" class="sub-fields hidden">
+              <div class="form-group">
+                <label for="ob-api-key">Google Gemini APIキー</label>
+                <input id="ob-api-key" type="password" placeholder="AIza..." />
+              </div>
+              <p class="field-hint">※APIキーはこのスマホ内（localStorage）にのみ保存され、外部には送信されません。</p>
+            </div>
+          </div>
+        </div>
+
+        <footer class="ob-footer">
+          <button type="button" id="ob-prev-btn" class="btn btn-ghost hidden">戻る</button>
+          <button type="button" id="ob-next-btn" class="btn btn-primary btn-lg">次へ進む</button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ==================== メインアプリ画面 ==================== -->
+    <div id="main-app" class="main-app hidden">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="brand-bolt small" aria-hidden="true">⚡</span>
+          <span class="topbar-title">AIザップ</span>
+          <span class="week-pill" id="header-week-pill">WEEK 1</span>
+        </div>
+        <button type="button" class="ai-status-pill" id="header-ai-pill" title="AI接続設定を開く">
+          <span class="status-dot"></span>
+          <span id="header-ai-label">内蔵AI</span>
+        </button>
+      </header>
+
+      <main class="main-content">
+        <!-- ========== TAB 1: ホーム ========== -->
+        <section id="tab-home" class="tab-panel active" aria-label="ホーム">
+          <!-- AI相棒コーチカード -->
+          <div class="card coach-card">
+            <div class="coach-header">
+              <div class="coach-avatar" aria-hidden="true">
+                <span>AI</span>
+              </div>
+              <div class="coach-meta">
+                <div class="coach-name-row">
+                  <span class="coach-name">AI相棒コーチ</span>
+                  <span class="coach-badge" id="home-greeting-badge">コンディションチェック</span>
+                </div>
+                <p class="coach-message" id="home-coach-message">
+                  おはようございます！今日も無理なく、体のスイッチを入れていきましょう。
+                </p>
+              </div>
+            </div>
+            <div class="coach-actions">
+              <button type="button" class="btn btn-subtle btn-sm" id="btn-open-coach-chat">💬 AIコーチにひとこと相談</button>
+              <button type="button" class="btn btn-subtle btn-sm" id="btn-quick-light">🌿 今日は軽めにする</button>
+            </div>
+          </div>
+
+          <!-- クイック指標 -->
+          <div class="stats-strip">
+            <div class="stat-mini">
+              <span class="stat-label">連続継続</span>
+              <strong class="stat-val accent-amber"><span id="home-streak">0</span><small>日</small></strong>
+            </div>
+            <div class="stat-mini">
+              <span class="stat-label">今週の達成</span>
+              <strong class="stat-val accent-teal"><span id="home-week-done">0</span><small>/<span id="home-week-target">4</span>日</small></strong>
+            </div>
+            <div class="stat-mini">
+              <span class="stat-label">累計回数</span>
+              <strong class="stat-val"><span id="home-total-workouts">0</span><small>回</small></strong>
+            </div>
+          </div>
+
+          <!-- 今日のメニューカード -->
+          <div class="card today-card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow" id="today-date-label">今日のメニュー</span>
+                <h2 class="card-title" id="today-menu-title">読み込み中...</h2>
+              </div>
+              <span class="type-badge" id="today-type-badge">筋トレ</span>
+            </div>
+
+            <!-- 曜日セレクター -->
+            <div class="day-pills" id="home-day-pills" role="tablist" aria-label="曜日選択"></div>
+
+            <div class="today-meta-row">
+              <span class="meta-chip" id="today-duration-chip">⏱ 約10分</span>
+              <span class="meta-chip" id="today-count-chip">📋 4種目</span>
+              <span class="meta-chip done-chip hidden" id="today-done-chip">✓ 本日完了</span>
+            </div>
+
+            <!-- 種目リスト -->
+            <div class="exercise-preview-list" id="today-exercise-list"></div>
+
+            <div class="today-cta-row">
+              <button type="button" class="btn btn-primary btn-lg btn-block" id="btn-start-today">
+                <span>▶ トレーニングを開始する</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 今日の食事・カロリー進捗ミニカード -->
+          <div class="card home-meal-card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">TODAY'S NUTRITION</span>
+                <h3 class="card-subtitle">今日の食事・カロリー</h3>
+              </div>
+              <span class="delta-badge" id="home-meal-rem-badge">あと 1950 kcal</span>
+            </div>
+            <div class="cal-progress-bar-wrap">
+              <div class="cal-progress-head">
+                <strong id="home-meal-cal-text">0 / 1950 kcal</strong>
+                <span id="home-meal-p-text">タンパク質 0 / 115g</span>
+              </div>
+              <div class="cal-bar-track">
+                <div class="cal-bar-fill" id="home-meal-cal-fill" style="width:0%"></div>
+              </div>
+            </div>
+            <div class="coach-actions">
+              <button type="button" class="btn btn-teal btn-sm" id="btn-home-photo-meal">📷 写真でカロリー計算</button>
+              <button type="button" class="btn btn-subtle btn-sm" id="btn-home-suggest-meal">🥗 AI食事提案を見る</button>
+            </div>
+          </div>
+
+          <!-- 今日のからだクイック記録 -->
+          <div class="card quick-body-card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">BODY LOG</span>
+                <h3 class="card-subtitle">今日の体重・ウエスト記録</h3>
+              </div>
+              <span class="delta-badge" id="home-body-delta">未記録</span>
+            </div>
+            <div class="quick-body-form">
+              <div class="mini-input">
+                <label for="quick-weight">体重 (kg)</label>
+                <input id="quick-weight" type="number" step="0.1" min="40" max="150" placeholder="74.0" />
+              </div>
+              <div class="mini-input">
+                <label for="quick-waist">ウエスト (cm)</label>
+                <input id="quick-waist" type="number" step="0.5" min="55" max="140" placeholder="85.5" />
+              </div>
+              <button type="button" class="btn btn-teal" id="btn-save-body">記録</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== TAB 2: 週メニュー ========== -->
+        <section id="tab-plan" class="tab-panel" aria-label="週メニュー">
+          <div class="card plan-hero-card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow" id="plan-week-range">WEEK 1 プラン</span>
+                <h2 class="card-title" id="plan-week-theme">お腹の土台づくり＆姿勢リセット</h2>
+              </div>
+              <span class="plan-source-badge" id="plan-source-badge">AI提案</span>
+            </div>
+            <p class="plan-coach-summary" id="plan-coach-summary"></p>
+            <div class="plan-focus-tags" id="plan-focus-tags"></div>
+          </div>
+
+          <!-- 翌週生成CTA -->
+          <div class="card next-week-cta-card">
+            <div class="next-week-cta-text">
+              <strong>週の振り返り ＆ 来週メニュー作成</strong>
+              <span>今週の達成度やきつさに合わせて、AIが来週の負荷と種目を最適化します。</span>
+            </div>
+            <div class="next-week-cta-btns">
+              <button type="button" class="btn btn-amber" id="btn-open-next-week">▶ 来週メニューをAI作成</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-regenerate-week">今週を作り直す</button>
+            </div>
+          </div>
+
+          <!-- 7日間スケジュール -->
+          <div class="week-days-list" id="plan-days-list"></div>
+        </section>
+
+        <!-- ========== TAB 3: 食事・栄養（AIカロリー＆提案） ========== -->
+        <section id="tab-meal" class="tab-panel" aria-label="食事と栄養">
+          <!-- 今日のカロリー＆PFCダッシュボード -->
+          <div class="card meal-hero-card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow" id="meal-date-eyebrow">TODAY'S NUTRITION</span>
+                <h2 class="card-title">
+                  <span id="meal-cal-now">0</span>
+                  <small class="cal-slash">/ <span id="meal-cal-target">1950</span> kcal</small>
+                </h2>
+              </div>
+              <div class="calendar-nav">
+                <button type="button" class="icon-btn" id="meal-day-prev" aria-label="前の日">‹</button>
+                <button type="button" class="icon-btn" id="meal-day-next" aria-label="次の日">›</button>
+              </div>
+            </div>
+
+            <div class="cal-bar-track large">
+              <div class="cal-bar-fill" id="meal-cal-bar-fill" style="width:0%"></div>
+            </div>
+            <div class="meal-hero-subrow">
+              <span id="meal-cal-remaining">あと <strong>1950 kcal</strong> 目安</span>
+              <span class="goal-pill" id="meal-goal-pill">ゆる引き締め</span>
+            </div>
+
+            <div class="pfc-grid">
+              <div class="pfc-box">
+                <div class="pfc-head"><span>タンパク質 P</span><strong id="pfc-p-val">0/115g</strong></div>
+                <div class="pfc-track"><div class="pfc-fill p" id="pfc-p-bar" style="width:0%"></div></div>
+              </div>
+              <div class="pfc-box">
+                <div class="pfc-head"><span>脂質 F</span><strong id="pfc-f-val">0/54g</strong></div>
+                <div class="pfc-track"><div class="pfc-fill f" id="pfc-f-bar" style="width:0%"></div></div>
+              </div>
+              <div class="pfc-box">
+                <div class="pfc-head"><span>炭水化物 C</span><strong id="pfc-c-val">0/250g</strong></div>
+                <div class="pfc-track"><div class="pfc-fill c" id="pfc-c-bar" style="width:0%"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 写真＆テキスト AIカロリー計算カード -->
+          <div class="card form-card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">AI MEAL SCANNER</span>
+                <h3 class="card-subtitle">写真・テキストからAIカロリー計算</h3>
+              </div>
+              <button type="button" class="btn btn-subtle btn-sm" id="btn-meal-open-chat">💬 AI相談</button>
+            </div>
+
+            <div class="chip-group" id="meal-slot-group">
+              <button type="button" class="chip" data-slot="breakfast">🌅 朝食</button>
+              <button type="button" class="chip active" data-slot="lunch">☀️ 昼食</button>
+              <button type="button" class="chip" data-slot="dinner">🌙 夕食</button>
+              <button type="button" class="chip" data-slot="snack">🥃 間食・晩酌</button>
+            </div>
+
+            <div class="photo-upload-row">
+              <label class="btn btn-teal photo-btn">
+                📷 カメラで撮る
+                <input type="file" id="meal-camera-input" accept="image/*" capture="environment" hidden />
+              </label>
+              <label class="btn btn-subtle photo-btn">
+                🖼 写真を選ぶ
+                <input type="file" id="meal-gallery-input" accept="image/*" hidden />
+              </label>
+            </div>
+
+            <div id="meal-photo-preview-wrap" class="meal-photo-preview hidden">
+              <img id="meal-photo-preview-img" alt="選択した食事写真" />
+              <button type="button" class="icon-btn photo-clear-btn" id="meal-photo-clear" aria-label="写真を外す">✕</button>
+            </div>
+
+            <div class="form-group">
+              <label for="meal-text-input">食事メモ・テキスト入力 <span class="opt">写真なしの計算もOK</span></label>
+              <input id="meal-text-input" type="text" placeholder="例：コンビニのサラダチキンと鮭おにぎり2個、味噌汁" />
+            </div>
+
+            <button type="button" class="btn btn-primary btn-block" id="btn-analyze-meal">⚡ AIでカロリー・PFCを自動計算</button>
+
+            <!-- 解析結果確認＆微調整ボックス -->
+            <div id="meal-analysis-result" class="analysis-result-box hidden">
+              <div class="analysis-head">
+                <span class="eyebrow">AI解析結果（数値は調整OK）</span>
+                <span class="plan-source-badge" id="meal-res-source">AI推定</span>
+              </div>
+              <div class="form-group">
+                <label for="res-meal-title">料理名</label>
+                <input id="res-meal-title" type="text" />
+              </div>
+              <div class="macro-inputs-4">
+                <div class="mini-input">
+                  <label for="res-meal-cal">kcal</label>
+                  <input id="res-meal-cal" type="number" min="0" max="4000" />
+                </div>
+                <div class="mini-input">
+                  <label for="res-meal-p">P(g)</label>
+                  <input id="res-meal-p" type="number" min="0" max="300" />
+                </div>
+                <div class="mini-input">
+                  <label for="res-meal-f">F(g)</label>
+                  <input id="res-meal-f" type="number" min="0" max="300" />
+                </div>
+                <div class="mini-input">
+                  <label for="res-meal-c">C(g)</label>
+                  <input id="res-meal-c" type="number" min="0" max="500" />
+                </div>
+              </div>
+              <div id="res-meal-items" class="muscle-chips-row"></div>
+              <p class="history-feedback" id="res-meal-coach-note"></p>
+              <div class="btn-row-2">
+                <button type="button" class="btn btn-primary" id="btn-save-analyzed-meal">✓ この食事を記録する</button>
+                <button type="button" class="btn btn-ghost" id="btn-cancel-analyzed-meal">キャンセル</button>
+              </div>
+            </div>
+
+            <!-- 40代定番クイック追加 -->
+            <div class="quick-presets-wrap">
+              <span class="quick-presets-label">⚡ ワンタップ定番記録：</span>
+              <div class="quick-presets-scroll" id="meal-quick-presets"></div>
+            </div>
+          </div>
+
+          <!-- 運動×残りカロリー連動 AI食事提案カード -->
+          <div class="card form-card meal-suggest-card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">AI MEAL COACH</span>
+                <h3 class="card-subtitle">次の食事をAIに提案してもらう</h3>
+              </div>
+            </div>
+            <p class="ob-sub">今日のトレーニング内容と残りカロリー・タンパク質に合わせて3案を提案します。</p>
+            <div class="chip-group" id="meal-situation-group">
+              <button type="button" class="chip active" data-sit="convenience">🏪 コンビニ</button>
+              <button type="button" class="chip" data-sit="home">🍳 簡単自炊</button>
+              <button type="button" class="chip" data-sit="eating_out">🍽 外食・居酒屋</button>
+              <button type="button" class="chip" data-sit="late_night">🌙 遅い夜</button>
+            </div>
+            <div class="form-group">
+              <input id="meal-suggest-extra" type="text" placeholder="任意リクエスト（例：魚が食べたい / 晩酌あり / 500円以内）" />
+            </div>
+            <button type="button" class="btn btn-amber btn-block" id="btn-suggest-meals">▶ 今の残り枠でAI食事提案をつくる</button>
+
+            <div id="meal-suggest-output" class="suggest-output hidden"></div>
+          </div>
+
+          <!-- 今日の食事記録リスト -->
+          <div class="card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">MEAL LOG</span>
+                <h3 class="card-subtitle" id="meal-list-heading">今日の食事記録</h3>
+              </div>
+            </div>
+            <div class="meal-log-list" id="meal-log-list"></div>
+          </div>
+        </section>
+
+        <!-- ========== TAB 4: 記録・グラフ ========== -->
+        <section id="tab-progress" class="tab-panel" aria-label="記録とグラフ">
+          <div class="kpi-grid">
+            <div class="card kpi-card">
+              <span class="kpi-label">連続継続</span>
+              <strong class="kpi-value accent-amber"><span id="prog-streak">0</span><small>日</small></strong>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">累計トレーニング</span>
+              <strong class="kpi-value"><span id="prog-total-count">0</span><small>回</small></strong>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">累計時間</span>
+              <strong class="kpi-value accent-teal"><span id="prog-total-min">0</span><small>分</small></strong>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">今週達成率</span>
+              <strong class="kpi-value"><span id="prog-week-rate">0</span><small>%</small></strong>
+            </div>
+          </div>
+
+          <!-- 継続カレンダー -->
+          <div class="card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">ACTIVITY CALENDAR</span>
+                <h3 class="card-subtitle" id="calendar-month-title">2026年12月</h3>
+              </div>
+              <div class="calendar-nav">
+                <button type="button" class="icon-btn" id="cal-prev" aria-label="前の月">‹</button>
+                <button type="button" class="icon-btn" id="cal-next" aria-label="次の月">›</button>
+              </div>
+            </div>
+            <div class="calendar-weekdays">
+              <span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span><span>日</span>
+            </div>
+            <div class="calendar-grid" id="progress-calendar"></div>
+          </div>
+
+          <!-- 体重・ウエスト推移グラフ -->
+          <div class="card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">BODY TREND</span>
+                <h3 class="card-subtitle">体重・ウエスト変化</h3>
+              </div>
+              <div class="segmented-control" id="chart-metric-switch">
+                <button type="button" class="seg-btn active" data-metric="weight">体重</button>
+                <button type="button" class="seg-btn" data-metric="waist">ウエスト</button>
+              </div>
+            </div>
+            <div class="chart-summary-row" id="body-chart-summary"></div>
+            <div class="chart-container" id="body-chart-container"></div>
+          </div>
+
+          <!-- 摂取カロリー推移グラフ -->
+          <div class="card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">NUTRITION TREND</span>
+                <h3 class="card-subtitle">直近7日間の摂取カロリー</h3>
+              </div>
+            </div>
+            <div class="chart-summary-row" id="cal-chart-summary"></div>
+            <div class="chart-container" id="cal-chart-container"></div>
+          </div>
+
+          <!-- 部位別バランス -->
+          <div class="card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">FOCUS BALANCE</span>
+                <h3 class="card-subtitle">部位別アプローチ実績</h3>
+              </div>
+            </div>
+            <div class="area-bars" id="area-balance-bars"></div>
+          </div>
+
+          <!-- 最近の履歴 -->
+          <div class="card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">WORKOUT HISTORY</span>
+                <h3 class="card-subtitle">最近のトレーニング履歴</h3>
+              </div>
+            </div>
+            <div class="history-list" id="workout-history-list"></div>
+          </div>
+        </section>
+
+        <!-- ========== TAB 4: 設定 ========== -->
+        <section id="tab-settings" class="tab-panel" aria-label="設定">
+          <!-- プロフィール＆部位再設定 -->
+          <div class="card form-card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">PROFILE & FOCUS</span>
+                <h3 class="card-subtitle">気になる部位・目標設定</h3>
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="set-nickname">ニックネーム</label>
+                <input id="set-nickname" type="text" maxlength="16" />
+              </div>
+              <div class="form-group">
+                <label for="set-age">年代</label>
+                <select id="set-age">
+                  <option value="30s">30代</option>
+                  <option value="40-44">40〜44歳</option>
+                  <option value="45-49">45〜49歳</option>
+                  <option value="50+">50代〜</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>気になる部位（複数選択可・タップで切替）</label>
+              <div class="chip-group" id="set-areas-group"></div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="set-level">運動レベル</label>
+                <select id="set-level">
+                  <option value="beginner">久々・初心者</option>
+                  <option value="moderate">ときどき運動</option>
+                  <option value="active">習慣あり</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="set-minutes">1回の目安時間</label>
+                <select id="set-minutes">
+                  <option value="5">5分</option>
+                  <option value="10">10分</option>
+                  <option value="15">15分</option>
+                  <option value="20">20分</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="set-days">週の目標日数</label>
+                <select id="set-days">
+                  <option value="3">週3日</option>
+                  <option value="4">週4日</option>
+                  <option value="5">週5日</option>
+                  <option value="7">毎日</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="set-target-weight">目標体重 (kg)</label>
+                <input id="set-target-weight" type="number" step="0.1" placeholder="任意" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="set-target-waist">目標ウエスト (cm)</label>
+              <input id="set-target-waist" type="number" step="0.5" placeholder="任意" />
+            </div>
+            <div class="form-group">
+              <label for="set-diet-goal">食事管理の方向性</label>
+              <select id="set-diet-goal">
+                <option value="lean">ゆる引き締め（おすすめ）</option>
+                <option value="cut">しっかり減量（体脂肪落とし重視）</option>
+                <option value="bulk">筋肉・体力アップ（高タンパク）</option>
+                <option value="maintain">現状維持・健康重視</option>
+              </select>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="set-cal-target">1日目標カロリー <span class="opt">空欄で自動</span></label>
+                <input id="set-cal-target" type="number" step="50" min="1200" max="3500" placeholder="自動計算" />
+              </div>
+              <div class="form-group">
+                <label for="set-protein-target">目標タンパク質(g) <span class="opt">空欄で自動</span></label>
+                <input id="set-protein-target" type="number" step="5" min="60" max="220" placeholder="自動計算" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="set-diet-note">食事の好み・制限メモ <span class="opt">AI提案に反映</span></label>
+              <input id="set-diet-note" type="text" maxlength="80" placeholder="例：平日昼はコンビニ多い、魚が好き、甲殻類NG" />
+            </div>
+            <div class="form-group">
+              <label>持っているトレーニング道具（複数可）</label>
+              <div class="chip-group" id="set-equipment-group"></div>
+            </div>
+            <div class="form-group">
+              <label for="set-custom-equipment">その他の所持道具 <span class="opt">任意</span></label>
+              <input id="set-custom-equipment" type="text" maxlength="60" placeholder="例：プッシュアップバー、ベンチ" />
+            </div>
+            <div class="form-group">
+              <label>気をつけたい関節・痛み</label>
+              <div class="chip-group" id="set-joint-group"></div>
+            </div>
+            <div class="btn-row-2">
+              <button type="button" class="btn btn-primary" id="btn-save-and-rebuild">保存してメニュー反映</button>
+              <button type="button" class="btn btn-subtle" id="btn-save-profile">保存のみ</button>
+            </div>
+          </div>
+
+          <!-- AI接続設定 -->
+          <div class="card form-card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">AI ENGINE</span>
+                <h3 class="card-subtitle">AIトレーナー接続設定</h3>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="set-ai-mode">接続モード</label>
+              <select id="set-ai-mode">
+                <option value="builtin">内蔵スマートAI（オフライン・設定不要）</option>
+                <option value="gas">GAS AI仲介サーバー（身内シェア推奨）</option>
+                <option value="direct">Gemini APIキー直接接続（個人用）</option>
+              </select>
+            </div>
+            <div id="set-gas-fields" class="sub-fields hidden">
+              <div class="form-group">
+                <label for="set-gas-url">GAS ウェブアプリURL</label>
+                <input id="set-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+              </div>
+              <div class="form-group">
+                <label for="set-passcode">合言葉（パスコード）</label>
+                <input id="set-passcode" type="password" placeholder="招待パスコード" />
+              </div>
+            </div>
+            <div id="set-direct-fields" class="sub-fields hidden">
+              <div class="form-group">
+                <label for="set-api-key">Gemini APIキー</label>
+                <input id="set-api-key" type="password" placeholder="AIza..." />
+              </div>
+            </div>
+            <div class="form-group" id="set-model-field">
+              <label for="set-model">使用モデル</label>
+              <select id="set-model">
+                <option value="gemini-4-hydrogen">gemini-4-hydrogen（推奨・高速＆高精度）</option>
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（超高速・低コスト）</option>
+                <option value="gemini-4-argon">gemini-4-argon（詳細分析向き）</option>
+              </select>
+            </div>
+            <div class="btn-row-2">
+              <button type="button" class="btn btn-teal" id="btn-save-ai">接続設定を保存</button>
+              <button type="button" class="btn btn-subtle" id="btn-test-ai">接続テスト</button>
+            </div>
+            <button type="button" class="btn btn-ghost btn-block" id="btn-copy-invite">🔗 身内シェア用・招待リンクをコピー</button>
+            <p class="field-hint">※GAS URLだけ自動入力される安全なリンクを発行します（合言葉は含まれません。相手には初回だけ合言葉を別でお伝えください）。</p>
+          </div>
+
+          <!-- サウンド・プライバシー・データ管理 -->
+          <div class="card form-card">
+            <div class="section-header-row">
+              <div>
+                <span class="eyebrow">PRIVACY & DATA</span>
+                <h3 class="card-subtitle">サウンド・プライバシー管理</h3>
+              </div>
+            </div>
+            <label class="toggle-row">
+              <span>タイマー音声ガイド（開始・カウント・完了音）</span>
+              <input type="checkbox" id="set-sound-toggle" checked />
+              <span class="toggle-switch"></span>
+            </label>
+            <div class="privacy-box">
+              <strong>🔒 プライバシー保護の仕組み（A案）</strong>
+              <p>あなたの体重・ウエスト・食事写真・実施履歴はこのスマホのブラウザ内だけに保存されます。GAS仲介モードでも写真や個人データはサーバーやスプレッドシートに一切保存されず、Gemini APIも <code>store: false</code> で履歴を残しません。</p>
+            </div>
+            <div class="btn-stack">
+              <button type="button" class="btn btn-subtle btn-block" id="btn-export-data">⬇ バックアップファイルを書き出す (JSON)</button>
+              <label class="btn btn-subtle btn-block file-btn">
+                ⬆ バックアップから復元する (JSON)
+                <input type="file" id="input-import-data" accept="application/json" hidden />
+              </label>
+              <button type="button" class="btn btn-ghost btn-block" id="btn-seed-demo">📊 2週間分のサンプル記録を入れてグラフを試す</button>
+              <button type="button" class="btn btn-danger-ghost btn-block" id="btn-reset-data">🗑 全データを初期化して最初からやり直す</button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- 下部タブナビゲーション（5タブ） -->
+      <nav class="bottom-nav" aria-label="メインナビゲーション">
+        <button type="button" class="nav-item active" data-tab="home">
+          <svg viewBox="0 0 24 24" class="nav-icon"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1v-9.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <span>ホーム</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="plan">
+          <svg viewBox="0 0 24 24" class="nav-icon"><rect x="3" y="4" width="18" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2v4M16 2v4M3 9h18M8 14h3M14 14h2M8 18h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>運動</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="meal">
+          <svg viewBox="0 0 24 24" class="nav-icon"><path d="M6 3v7a3 3 0 0 0 6 0V3M9 3v18M17 3v18M17 3c2.2 0 3.5 2 3.5 5s-1.3 5-3.5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>食事</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="progress">
+          <svg viewBox="0 0 24 24" class="nav-icon"><path d="M4 19V5M4 19h16M7 15l3.5-4 3.5 2.5L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>記録</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="settings">
+          <svg viewBox="0 0 24 24" class="nav-icon"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+          <span>設定</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- ==================== 全画面ワークアウト・タイマーモーダル ==================== -->
+    <div id="workout-modal" class="modal fullscreen-modal hidden" role="dialog" aria-modal="true" aria-label="トレーニング実行">
+      <div class="workout-inner">
+        <header class="workout-header">
+          <button type="button" class="icon-btn" id="wk-close-btn" aria-label="終了">✕</button>
+          <div class="wk-progress-track">
+            <div class="wk-progress-fill" id="wk-progress-fill"></div>
+          </div>
+          <button type="button" class="icon-btn" id="wk-sound-btn" aria-label="サウンド切替">🔊</button>
+        </header>
+
+        <!-- 実行中画面 -->
+        <div id="wk-active-stage" class="wk-stage">
+          <div class="wk-top-meta">
+            <span class="wk-step-counter" id="wk-step-counter">種目 1 / 4 ・ セット 1 / 2</span>
+            <span class="wk-phase-badge" id="wk-phase-badge">準備</span>
+          </div>
+          <h2 class="wk-ex-name" id="wk-ex-name">ドローイン呼吸</h2>
+          <p class="wk-ex-sub" id="wk-ex-sub">お腹・体幹 / ストレッチ＆インナー強化</p>
+
+          <!-- オリジナルSVGフォーム図解 -->
+          <div class="wk-diagram-box" id="wk-diagram-box"></div>
+
+          <!-- 円形タイマー -->
+          <div class="timer-ring-wrap">
+            <svg viewBox="0 0 180 180" class="timer-ring-svg">
+              <circle cx="90" cy="90" r="76" class="ring-bg"/>
+              <circle cx="90" cy="90" r="76" class="ring-progress" id="wk-ring-progress" stroke-dasharray="477.5" stroke-dashoffset="0"/>
+            </svg>
+            <div class="timer-center">
+              <strong class="timer-digits" id="wk-timer-digits">00:30</strong>
+              <span class="timer-sub-label" id="wk-timer-sub">ゆっくり呼吸</span>
+            </div>
+          </div>
+
+          <!-- 呼吸・フォームガイド -->
+          <div class="wk-guide-box">
+            <div class="wk-breath" id="wk-breath-guide">🌬 鼻から吸って、口から細く長く吐き出す</div>
+            <ul class="wk-cues" id="wk-cues-list"></ul>
+          </div>
+
+          <!-- コントロールボタン -->
+          <div class="wk-controls">
+            <button type="button" class="btn btn-subtle" id="wk-prev-btn">‹ 前</button>
+            <button type="button" class="btn btn-primary btn-lg" id="wk-play-btn">一時停止</button>
+            <button type="button" class="btn btn-subtle" id="wk-plus-btn">+10秒</button>
+            <button type="button" class="btn btn-teal" id="wk-next-btn">完了 ›</button>
+          </div>
+        </div>
+
+        <!-- 完了＆体感フィードバック画面 -->
+        <div id="wk-complete-stage" class="wk-stage hidden">
+          <div class="complete-celebration">
+            <div class="complete-badge">🎉</div>
+            <h2>お疲れさまでした！</h2>
+            <p class="complete-sub" id="wk-complete-summary">今日のメニューをやり切りました。</p>
+          </div>
+
+          <div class="card form-card" id="wk-feeling-card">
+            <label>今日の体感はいかがでしたか？</label>
+            <div class="feeling-grid" id="wk-feeling-group">
+              <button type="button" class="feeling-btn" data-val="easy"><span>😊</span><strong>余裕だった</strong></button>
+              <button type="button" class="feeling-btn active" data-val="just_right"><span>💪</span><strong>ちょうどいい</strong></button>
+              <button type="button" class="feeling-btn" data-val="hard"><span>🥵</span><strong>きつかった</strong></button>
+              <button type="button" class="feeling-btn" data-val="pain"><span>⚠️</span><strong>違和感あり</strong></button>
+            </div>
+            <div class="form-group">
+              <label for="wk-note-input">ひとことメモ <span class="opt">任意</span></label>
+              <input id="wk-note-input" type="text" placeholder="例：肩が軽くなった / 腰が少し張った" />
+            </div>
+            <button type="button" class="btn btn-primary btn-lg btn-block" id="wk-finish-save-btn">記録してAIコーチの声を聞く</button>
+          </div>
+
+          <div class="card coach-feedback-card hidden" id="wk-feedback-card">
+            <div class="coach-header">
+              <div class="coach-avatar"><span>AI</span></div>
+              <div>
+                <span class="coach-name">AI相棒コーチからのメッセージ</span>
+                <p class="coach-message" id="wk-feedback-text"></p>
+              </div>
+            </div>
+            <button type="button" class="btn btn-teal btn-block" id="wk-done-close-btn">ホームに戻る</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 種目図解詳細モーダル ==================== -->
+    <div id="exercise-detail-modal" class="modal sheet-modal hidden" role="dialog" aria-modal="true" aria-label="種目のフォーム詳細">
+      <div class="modal-backdrop" data-close="exercise-detail-modal"></div>
+      <div class="sheet-content">
+        <div class="sheet-handle"></div>
+        <div class="section-header-row">
+          <div>
+            <span class="eyebrow" id="exd-meta">部位 / タイプ</span>
+            <h3 class="card-title" id="exd-name">種目名</h3>
+          </div>
+          <button type="button" class="icon-btn" data-close="exercise-detail-modal">✕</button>
+        </div>
+        <div class="wk-diagram-box detail" id="exd-diagram"></div>
+        <div class="exd-body">
+          <div class="wk-breath" id="exd-breath"></div>
+          <h4 class="mini-heading">フォームの3ポイント</h4>
+          <ul class="wk-cues" id="exd-cues"></ul>
+          <div class="safety-tip" id="exd-safety"></div>
+        </div>
+        <button type="button" class="btn btn-subtle btn-block" data-close="exercise-detail-modal">閉じる</button>
+      </div>
+    </div>
+
+    <!-- ==================== 翌週メニューAI生成モーダル ==================== -->
+    <div id="next-week-modal" class="modal sheet-modal hidden" role="dialog" aria-modal="true" aria-label="来週のメニューを作成">
+      <div class="modal-backdrop" data-close="next-week-modal"></div>
+      <div class="sheet-content">
+        <div class="sheet-handle"></div>
+        <div class="section-header-row">
+          <div>
+            <span class="eyebrow">WEEKLY AI UPDATE</span>
+            <h3 class="card-title" id="nw-title">来週のメニューをAI生成</h3>
+          </div>
+          <button type="button" class="icon-btn" data-close="next-week-modal">✕</button>
+        </div>
+        <p class="ob-sub">今週の振り返りを教えてください。AIが負荷と種目のバランスを自動調整します。</p>
+        <div class="nw-summary-box" id="nw-summary-box"></div>
+        <div class="form-group">
+          <label>今週の負荷はどうでしたか？</label>
+          <div class="chip-group" id="nw-load-group">
+            <button type="button" class="chip" data-val="easier">もう少し軽めにしたい</button>
+            <button type="button" class="chip active" data-val="keep">ちょうどいい（微調整）</button>
+            <button type="button" class="chip" data-val="harder">少しレベルアップしたい</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="nw-request">来週のリクエスト・体調メモ <span class="opt">任意</span></label>
+          <textarea id="nw-request" rows="2" placeholder="例：出張が多くて疲れ気味なのでストレッチ多めにしたい／お腹をもっと効かせたい"></textarea>
+        </div>
+        <button type="button" class="btn btn-amber btn-lg btn-block" id="btn-confirm-next-week">✨ AIで来週のメニューを作成する</button>
+      </div>
+    </div>
+
+    <!-- ==================== AIコーチミニ相談モーダル ==================== -->
+    <div id="coach-chat-modal" class="modal sheet-modal hidden" role="dialog" aria-modal="true" aria-label="AIコーチに相談">
+      <div class="modal-backdrop" data-close="coach-chat-modal"></div>
+      <div class="sheet-content">
+        <div class="sheet-handle"></div>
+        <div class="section-header-row">
+          <div>
+            <span class="eyebrow">AI BUDDY COACH</span>
+            <h3 class="card-title">AI相棒コーチに相談</h3>
+          </div>
+          <button type="button" class="icon-btn" data-close="coach-chat-modal">✕</button>
+        </div>
+        <div class="chat-quick-chips" id="chat-quick-chips">
+          <button type="button" class="chip" data-msg="今日の運動と残りカロリーを踏まえて、夕飯は何を食べるのがベスト？">今日の夕飯おすすめ</button>
+          <button type="button" class="chip" data-msg="タンパク質が足りないときコンビニで何を買えばいい？">タンパク質不足の補い方</button>
+          <button type="button" class="chip" data-msg="飲み会や外食が続く週に太らない調整のコツは？">飲み会続きのコツ</button>
+          <button type="button" class="chip" data-msg="今日ちょっと腰が張ってるんだけど、何ならやっていい？">腰が張ってる</button>
+          <button type="button" class="chip" data-msg="懸垂バーを使ったおすすめのステップアップ方法は？">懸垂の上達法</button>
+        </div>
+        <div class="chat-messages" id="coach-chat-messages"></div>
+        <div class="chat-input-row">
+          <input id="coach-chat-input" type="text" placeholder="体調や気になることを入力..." />
+          <button type="button" class="btn btn-teal" id="coach-chat-send">送信</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== ローディング＆トースト ==================== -->
+    <div id="loading-overlay" class="loading-overlay hidden" role="status" aria-live="polite">
+      <div class="loading-card">
+        <div class="spinner"></div>
+        <strong id="loading-title">AIがメニューを組み立て中...</strong>
+        <span id="loading-sub">あなたの気になる部位と体調に合わせて最適化しています</span>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
