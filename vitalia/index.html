@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0B1120">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>VITALIA — Vital Card Arena</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="stylesheet" href="./css/card.css?v=71">
+  <link rel="stylesheet" href="./css/style.css?v=71">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ヘッダー -->
+    <header class="app-header">
+      <div class="brand-wrap">
+        <button class="back-aizap-btn" id="backToAiZapBtn" hidden aria-label="AIザップへ戻る" title="AIザップへ戻る">← AIザップ</button>
+        <div class="brand-logo">V</div>
+        <div>
+          <h1 class="brand-title">VITALIA</h1>
+          <div class="brand-sub">VITAL CARD ARENA</div>
+        </div>
+      </div>
+      <div class="header-stats">
+        <button class="type-chart-header-btn" id="openTypeChartBtn" aria-label="属性相性一覧" title="属性の優越（相性）一覧">
+          <span>🔥</span>
+          <span>相性</span>
+        </button>
+        <div class="stat-pill vp-pill" title="バイタルポイント（ガチャ通貨）">
+          <span>⚡</span>
+          <strong id="headerVp">0</strong>
+          <small>VP</small>
+        </div>
+        <button class="icon-btn" id="openSettingsBtn" aria-label="設定">⚙</button>
+      </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="app-main" id="appMain"></main>
+
+    <!-- 下部ナビゲーション（4タブ） -->
+    <nav class="bottom-nav" aria-label="メインメニュー">
+      <button class="nav-item active" data-tab="pack">
+        <span class="nav-icon">✨</span>
+        <span class="nav-label">パック</span>
+        <span class="nav-dot" id="packNavBadge" hidden></span>
+      </button>
+      <button class="nav-item" data-tab="battle">
+        <span class="nav-icon">⚔️</span>
+        <span class="nav-label">バトル</span>
+      </button>
+      <button class="nav-item" data-tab="collection">
+        <span class="nav-icon">📖</span>
+        <span class="nav-label">図鑑</span>
+      </button>
+      <button class="nav-item" data-tab="deck">
+        <span class="nav-icon">🃏</span>
+        <span class="nav-label">デッキ</span>
+      </button>
+    </nav>
+  </div>
+
+  <script type="module" src="./js/ui/app.js?v=71"></script>
+</body>
+</html>

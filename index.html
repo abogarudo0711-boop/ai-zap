@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css" />
+  <link rel="stylesheet" href="./css/style.css?v=6" />
 </head>
 <body>
   <div id="app-shell">
@@ -261,10 +261,16 @@
           <span class="topbar-title">AIザップ</span>
           <span class="week-pill" id="header-week-pill">WEEK 1</span>
         </div>
-        <button type="button" class="ai-status-pill" id="header-ai-pill" title="AI接続設定を開く">
-          <span class="status-dot"></span>
-          <span id="header-ai-label">内蔵AI</span>
-        </button>
+        <div class="topbar-right">
+          <button type="button" class="vitalia-top-pill" id="btn-open-vitalia-header" title="カードゲーム VITALIA を開く">
+            <span aria-hidden="true">🃏</span>
+            <span>VITALIA</span>
+          </button>
+          <button type="button" class="ai-status-pill" id="header-ai-pill" title="AI接続設定を開く">
+            <span class="status-dot"></span>
+            <span id="header-ai-label">内蔵AI</span>
+          </button>
+        </div>
       </header>
 
       <main class="main-content">
@@ -335,6 +341,24 @@
                 <span>▶ トレーニングを開始する</span>
               </button>
             </div>
+          </div>
+
+          <!-- VITALIA カードゲーム起動バナー -->
+          <div class="card vitalia-home-card">
+            <div class="vitalia-home-head">
+              <div>
+                <span class="eyebrow vitalia-eyebrow">BUILT-IN CARD GAME</span>
+                <h3 class="card-subtitle">🃏 VITALIA — Vital Card Arena</h3>
+              </div>
+              <span class="vitalia-mode-badge">単独モード</span>
+            </div>
+            <p class="vitalia-home-desc">
+              パック開封・デッキ編成・全5属性の魔王級バトルまで遊べるオリジナルカードゲーム！<br>
+              <small>※AIザップの運動・食事記録とのポイント連携は今後追加予定です</small>
+            </p>
+            <button type="button" class="btn btn-vitalia btn-block" id="btn-open-vitalia-home">
+              🃏 VITALIA をプレイする ▶
+            </button>
           </div>
 
           <!-- 今日の食事・カロリー進捗ミニカード -->
@@ -1051,9 +1075,19 @@
       </div>
     </div>
 
+    <!-- ==================== VITALIA 全画面ゲームオーバーレイ ==================== -->
+    <div id="vitalia-overlay" class="vitalia-overlay hidden" role="dialog" aria-modal="true" aria-label="VITALIA — Vital Card Arena">
+      <iframe
+        id="vitalia-iframe"
+        class="vitalia-iframe"
+        title="VITALIA — Vital Card Arena"
+        allow="autoplay"
+      ></iframe>
+    </div>
+
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/app.js?v=6"></script>
 </body>
 </html>

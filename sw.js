@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aizap-cache-v5';
+const CACHE_NAME = 'aizap-cache-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -54,6 +54,10 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+      .catch(() => caches.match(req).then((cached) => {
+        if (cached) return cached;
+        if (url.pathname.includes('/vitalia/')) return caches.match('./vitalia/index.html');
+        return caches.match('./index.html');
+      }))
   );
 });

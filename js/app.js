@@ -155,6 +155,7 @@ function init() {
   bindProgressEvents();
   bindSettingsEvents();
   bindModalEvents();
+  bindVitaliaEvents();
   registerServiceWorker();
 
   if (!state.onboarded || !state.currentWeek) {
@@ -166,6 +167,10 @@ function init() {
     showMainApp();
     if (invited) {
       showToast('招待リンクからGAS URLを自動設定しました！設定タブで合言葉を入力してください🔒');
+    }
+    const openParam = new URLSearchParams(window.location.search).get('open');
+    if (openParam === 'vitalia') {
+      openVitaliaApp();
     }
   }
 }
@@ -1582,6 +1587,44 @@ function bindModalEvents() {
   });
   document.getElementById('coach-chat-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') sendCoachMessage(e.target.value);
+  });
+}
+
+// ==================== VITALIA カードゲーム統合（単独モード・連携OFF） ====================
+function openVitaliaApp() {
+  const overlay = document.getElementById('vitalia-overlay');
+  const iframe = document.getElementById('vitalia-iframe');
+  if (!overlay || !iframe) return;
+  if (!iframe.dataset.loaded) {
+    iframe.src = './vitalia/index.html?embed=aizap&v=71';
+    iframe.dataset.loaded = '1';
+  }
+  overlay.classList.remove('hidden');
+  document.body.classList.add('vitalia-open');
+}
+
+function closeVitaliaApp() {
+  const overlay = document.getElementById('vitalia-overlay');
+  if (!overlay) return;
+  overlay.classList.add('hidden');
+  document.body.classList.remove('vitalia-open');
+}
+
+function bindVitaliaEvents() {
+  document.getElementById('btn-open-vitalia-header')?.addEventListener('click', openVitaliaApp);
+  document.getElementById('btn-open-vitalia-home')?.addEventListener('click', openVitaliaApp);
+
+  window.addEventListener('message', (e) => {
+    if (e.origin && e.origin !== window.location.origin) return;
+    if (e.data && e.data.type === 'VITALIA_CLOSE') {
+      closeVitaliaApp();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.body.classList.contains('vitalia-open')) {
+      closeVitaliaApp();
+    }
   });
 }
 
