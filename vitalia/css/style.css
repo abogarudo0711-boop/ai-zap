@@ -1667,6 +1667,106 @@ body.is-embed-aizap .header-stats {
   color: var(--text-main);
   font-size: 13px;
 }
+
+.settings-group-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #94A3B8;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.dev-settings-box {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dev-lock-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  color: #CBD5E1;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.dev-lock-toggle small {
+  font-size: 11px;
+  color: #94A3B8;
+  font-weight: 700;
+}
+
+.dev-passkey-panel[hidden],
+.dev-tools-panel[hidden],
+.dev-passkey-error[hidden] {
+  display: none !important;
+}
+
+.dev-passkey-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(11, 17, 32, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.dev-passkey-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dev-passkey-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.dev-unlock-btn {
+  width: auto !important;
+  padding: 7px 14px;
+  font-size: 12px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.dev-passkey-error {
+  font-size: 11.5px;
+  color: #FCA5A5;
+  font-weight: 700;
+}
+
+.dev-tools-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: linear-gradient(155deg, rgba(30, 27, 75, 0.55), rgba(15, 23, 42, 0.88));
+  border: 1px solid rgba(250, 204, 21, 0.42);
+}
+
+.dev-tools-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #FDE047;
+}
 .toast-global {
   position: fixed;
   bottom: 78px;

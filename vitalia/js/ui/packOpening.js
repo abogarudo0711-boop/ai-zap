@@ -10,7 +10,7 @@ import {
   getFlairTier,
   recordMissionProgress,
   saveGameState
-} from '../storage/gameStorage.js?v=68';
+} from '../storage/gameStorage.js?v=74';
 import { PACK_COST_VP } from '../storage/vitalBridge.js?v=71';
 import { renderCardElement } from './cardRenderer.js?v=68';
 import { SFX } from './sound.js';

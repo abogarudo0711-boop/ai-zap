@@ -13,7 +13,7 @@ import {
   loadGameState,
   saveGameState,
   setActiveDeckId
-} from '../storage/gameStorage.js?v=68';
+} from '../storage/gameStorage.js?v=74';
 import {
   AIZAP_SYNC_ENABLED,
   MAX_FREE_PACKS,
@@ -22,9 +22,9 @@ import {
   refreshFreePacks,
   syncAiZapRewards
 } from '../storage/vitalBridge.js?v=71';
-import { launchBattleModal } from './battleView.js?v=70';
-import { openCardDetailModal, renderCollectionTab, renderDeckTab } from './collectionView.js?v=68';
-import { startPackOpeningOverlay } from './packOpening.js?v=68';
+import { launchBattleModal } from './battleView.js?v=74';
+import { openCardDetailModal, renderCollectionTab, renderDeckTab } from './collectionView.js?v=74';
+import { startPackOpeningOverlay } from './packOpening.js?v=74';
 import { SFX, setSoundEnabled } from './sound.js';
 import { buildTypeMiniStripHtml, openTypeChartModal } from './typeChartModal.js?v=68';
 
@@ -520,14 +520,17 @@ function renderBattleTab() {
   });
 }
 
+const DEV_MENU_PASSKEY = '0082007';
+
 function openSettingsModal() {
   const modal = document.createElement('div');
   modal.className = 'detail-modal';
   modal.innerHTML = `
-    <div class="detail-dialog">
+    <div class="detail-dialog settings-dialog">
       <button class="detail-close" id="closeSettingsBtn">✕</button>
       <h2 class="section-title" style="margin-bottom:4px;">⚙ 設定・データ管理</h2>
       <div class="settings-form">
+        <div class="settings-group-label">一般設定</div>
         <label class="field-row">
           <span>プレイヤー名</span>
           <input class="text-input" id="setNameInput" value="${state.playerName || ''}" maxlength="14">
@@ -544,16 +547,47 @@ function openSettingsModal() {
           <span>⏩ バトル高速スキップ（演出短縮）</span>
           <input type="checkbox" id="setSkipFxChk" ${state.settings.skipEffects ? 'checked' : ''}>
         </label>
-        <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;">
-        <button class="btn-gold" id="simWorkoutBtn">🏋️ AIザップ連動テスト（筋トレ完了 +100 VP）</button>
-        <button class="btn-primary" id="setTestVp10000Btn">💎 テスト用：VPを 10,000 にセット</button>
-        <button class="btn-secondary" id="syncAiZapBtn">🔗 AIザップの記録を手動同期</button>
+
+        <div class="settings-group-label" style="margin-top:6px;">データ管理</div>
         <button class="btn-secondary" id="exportJsonBtn">💾 セーブデータをJSON書き出し</button>
         <label class="btn-secondary" style="text-align:center;display:block;cursor:pointer;">
           📂 JSONからセーブデータ復元
           <input type="file" id="importJsonInput" accept="application/json" hidden>
         </label>
         <button class="btn-ghost-sm" id="resetSaveBtn" style="color:#FCA5A5;">データを初期化</button>
+
+        <div class="dev-settings-box" id="devSettingsBox">
+          <button type="button" class="dev-lock-toggle" id="devToggleBtn">
+            <span>🔒 開発者項目</span>
+            <small id="devLockStateLabel">パスキーで表示 ▸</small>
+          </button>
+
+          <div class="dev-passkey-panel" id="devPasskeyPanel" hidden>
+            <div class="dev-passkey-row">
+              <input
+                type="password"
+                inputmode="numeric"
+                autocomplete="off"
+                class="text-input dev-passkey-input"
+                id="devPasskeyInput"
+                placeholder="パスキーを入力"
+                maxlength="16"
+              >
+              <button type="button" class="btn-primary dev-unlock-btn" id="devUnlockBtn">解除</button>
+            </div>
+            <div class="dev-passkey-error" id="devPasskeyError" hidden>パスキーが正しくありません</div>
+          </div>
+
+          <div class="dev-tools-panel" id="devToolsPanel" hidden>
+            <div class="dev-tools-head">
+              <span>🛠 開発者メニュー（認証済み）</span>
+              <button type="button" class="btn-ghost-sm" id="devLockBtn">🔒 隠す</button>
+            </div>
+            <button class="btn-gold" id="simWorkoutBtn">🏋️ AIザップ連動テスト（筋トレ完了 +100 VP）</button>
+            <button class="btn-primary" id="setTestVp10000Btn">💎 テスト用：VPを 10,000 にセット</button>
+            <button class="btn-secondary" id="syncAiZapBtn">🔗 AIザップの記録を手動同期</button>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -584,7 +618,69 @@ function openSettingsModal() {
     saveGameState(state);
   });
 
+  // 開発者項目パスキー制御（モーダルを閉じると自動で再ロック）
+  const devToggleBtn = modal.querySelector('#devToggleBtn');
+  const devLockStateLabel = modal.querySelector('#devLockStateLabel');
+  const devPasskeyPanel = modal.querySelector('#devPasskeyPanel');
+  const devPasskeyInput = modal.querySelector('#devPasskeyInput');
+  const devPasskeyError = modal.querySelector('#devPasskeyError');
+  const devToolsPanel = modal.querySelector('#devToolsPanel');
+  let devUnlocked = false;
+
+  const tryUnlockDev = () => {
+    const val = (devPasskeyInput.value || '').trim();
+    if (val === DEV_MENU_PASSKEY) {
+      devUnlocked = true;
+      devPasskeyError.hidden = true;
+      devPasskeyPanel.hidden = true;
+      devPasskeyInput.value = '';
+      devToolsPanel.hidden = false;
+      devLockStateLabel.textContent = '解除中 ▾';
+      SFX.rareReveal(4);
+      showToast('🛠 開発者項目を表示しました');
+    } else {
+      devPasskeyError.hidden = false;
+      devPasskeyInput.value = '';
+      devPasskeyInput.focus();
+      SFX.tap();
+    }
+  };
+
+  devToggleBtn.addEventListener('click', () => {
+    SFX.tap();
+    if (devUnlocked) {
+      devToolsPanel.hidden = !devToolsPanel.hidden;
+      devLockStateLabel.textContent = devToolsPanel.hidden ? '解除中 ▸' : '解除中 ▾';
+      return;
+    }
+    const willOpen = devPasskeyPanel.hidden;
+    devPasskeyPanel.hidden = !willOpen;
+    devPasskeyError.hidden = true;
+    devLockStateLabel.textContent = willOpen ? '入力中 ▾' : 'パスキーで表示 ▸';
+    if (willOpen) {
+      setTimeout(() => devPasskeyInput.focus(), 30);
+    }
+  });
+
+  modal.querySelector('#devUnlockBtn').addEventListener('click', tryUnlockDev);
+  devPasskeyInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      tryUnlockDev();
+    }
+  });
+
+  modal.querySelector('#devLockBtn').addEventListener('click', () => {
+    SFX.tap();
+    devUnlocked = false;
+    devToolsPanel.hidden = true;
+    devPasskeyPanel.hidden = true;
+    devPasskeyError.hidden = true;
+    devLockStateLabel.textContent = 'パスキーで表示 ▸';
+  });
+
   modal.querySelector('#simWorkoutBtn').addEventListener('click', () => {
+    if (!devUnlocked) return;
     state.vitalPoints += 100;
     saveGameState(state);
     SFX.rareReveal(4);
@@ -594,6 +690,7 @@ function openSettingsModal() {
   });
 
   modal.querySelector('#setTestVp10000Btn').addEventListener('click', () => {
+    if (!devUnlocked) return;
     state.vitalPoints = 10000;
     state.testBonus10000Applied = true;
     saveGameState(state);
@@ -604,6 +701,7 @@ function openSettingsModal() {
   });
 
   modal.querySelector('#syncAiZapBtn').addEventListener('click', () => {
+    if (!devUnlocked) return;
     if (!AIZAP_SYNC_ENABLED) {
       showToast('現在は単独プレイモードです（AIザップとのデータ連携は今後開放予定）');
       return;

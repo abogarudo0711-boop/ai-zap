@@ -32,7 +32,7 @@ import {
   saveGameState,
   setActiveDeckId,
   setEquippedFlairTier
-} from '../storage/gameStorage.js?v=68';
+} from '../storage/gameStorage.js?v=74';
 import { renderCardElement } from './cardRenderer.js?v=68';
 import { SFX } from './sound.js';
 import { buildTypeMiniStripHtml, openTypeChartModal } from './typeChartModal.js?v=68';

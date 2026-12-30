@@ -31,7 +31,7 @@ import {
   useMove
 } from '../engine/battleEngine.js?v=68';
 import { executeNextAiStep } from '../engine/cpuAi.js?v=70';
-import { getFlairTier, recordMissionProgress, saveGameState } from '../storage/gameStorage.js?v=68';
+import { getFlairTier, recordMissionProgress, saveGameState } from '../storage/gameStorage.js?v=74';
 import { renderCardElement } from './cardRenderer.js?v=68';
 import { SFX } from './sound.js';
 import { openTypeChartModal } from './typeChartModal.js?v=68';

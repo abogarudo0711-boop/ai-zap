@@ -289,8 +289,7 @@ export function createDefaultState() {
   const defaultState = {
     version: 1,
     playerName: 'チャレンジャー',
-    vitalPoints: 10000, // テスト用スタートボーナス（100パック分）
-    testBonus10000Applied: true,
+    vitalPoints: 1000, // 初回スタートボーナス（10連1回分）
     packDust: 0,      // ダブり還元・パック開封ポイント（欲しいカード交換用）
     packTimer: {
       freePacks: 3,   // 初回無料パック×3本プレゼント！
@@ -431,11 +430,6 @@ export function loadGameState() {
       if (fixedStarter && (merged.collection.sp_water_charge || 0) < 1) {
         merged.collection.sp_water_charge = 1;
       }
-    }
-
-    if (!merged.testBonus10000Applied) {
-      merged.vitalPoints = Math.max(merged.vitalPoints || 0, 10000);
-      merged.testBonus10000Applied = true;
     }
 
     if (!parsed.buddyFiveDecksV1Applied) {
