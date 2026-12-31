@@ -4,7 +4,7 @@
  * - playerIndex (0: プレイヤー側オート / 1: CPU側) の両方に対応
  * - 新5属性コンセプト・複数状態異常・無痛状態・反動無効・2T技エネ割引・禁断5種に対応
  */
-import { getCardById } from '../data/cards.js?v=68';
+import { getCardById } from '../data/cards.js?v=76';
 import {
   activateZone,
   attachEnergy,
@@ -17,7 +17,7 @@ import {
   hasAnyStatus,
   playHandCard,
   useMove
-} from './battleEngine.js?v=68';
+} from './battleEngine.js?v=76';
 
 export function executeNextAiStep(state, playerIndex = 1, skill = 'normal') {
   if (state.phase !== 'main' || state.activePlayer !== playerIndex) {

@@ -4,7 +4,7 @@
  * - 絵文字アイコン画像を完全廃止し、全カードをイラスト表示へ統一
  * - リーダー / ベース / ビルド / APEX / サポート / ギア を最上部リボン＆専用枠色で明確に区別
  */
-import { RARITIES, WEAKNESS_BONUS, getCardById, getCardVisualMeta, getWeaknessElement, isForbiddenCard } from '../data/cards.js?v=68';
+import { RARITIES, WEAKNESS_BONUS, getCardById, getCardVisualMeta, getWeaknessElement, isForbiddenCard } from '../data/cards.js?v=76';
 import { buildVectorArt } from '../data/vectorArt.js';
 
 function escapeHtml(str) {

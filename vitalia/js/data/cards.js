@@ -1285,7 +1285,7 @@ export const CARDS = [
     element: 'cheat',
     rarity: 'R',
     hp: 90,
-    retreatCost: 2,
+    retreatCost: 1,
     moves: [
       { name: '明日から本気', cost: 1, damage: 20, drainEnemyGauge: 1, desc: '相手のリーダーZONEゲージを-1する。' },
       { name: 'やる気ドレイン', cost: 2, damage: 30, removeEnemyEnergyCoinFlip: 1, bonusIfEnemyAnyStatus: 20, desc: '相手が状態異常なら+20（計50）。コイン表なら相手バトル場のエネを1個除外！' }

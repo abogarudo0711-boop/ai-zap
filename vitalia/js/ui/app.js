@@ -2,8 +2,8 @@
  * app.js
  * VITALIA — Vital Card Arena メインコントローラー
  */
-import { CARDS, ELEMENTS, PACKS, PACK_RATES, RARITIES, getCardById, validateDeckCards } from '../data/cards.js?v=68';
-import { DUNGEON_BUFFS, MAOU_DECKS, SOLO_STAGES, getDungeonEncounter, resolveMaouStage } from '../data/stages.js?v=70';
+import { CARDS, ELEMENTS, PACKS, PACK_RATES, RARITIES, getCardById, validateDeckCards } from '../data/cards.js?v=76';
+import { DUNGEON_BUFFS, MAOU_DECKS, SOLO_STAGES, getDungeonEncounter, resolveMaouStage } from '../data/stages.js?v=76';
 import {
   createDefaultState,
   ensureDeckSlots,
@@ -13,7 +13,7 @@ import {
   loadGameState,
   saveGameState,
   setActiveDeckId
-} from '../storage/gameStorage.js?v=74';
+} from '../storage/gameStorage.js?v=76';
 import {
   AIZAP_SYNC_ENABLED,
   MAX_FREE_PACKS,
@@ -21,12 +21,13 @@ import {
   formatRemainingTime,
   refreshFreePacks,
   syncAiZapRewards
-} from '../storage/vitalBridge.js?v=71';
-import { launchBattleModal } from './battleView.js?v=74';
-import { openCardDetailModal, renderCollectionTab, renderDeckTab } from './collectionView.js?v=74';
-import { startPackOpeningOverlay } from './packOpening.js?v=74';
+} from '../storage/vitalBridge.js?v=76';
+import { launchBattleModal } from './battleView.js?v=76';
+import { openCardDetailModal, renderCollectionTab, renderDeckTab } from './collectionView.js?v=76';
+import { startPackOpeningOverlay } from './packOpening.js?v=76';
+import { openLanPvpLobbyModal } from './pvpLobbyModal.js?v=76';
 import { SFX, setSoundEnabled } from './sound.js';
-import { buildTypeMiniStripHtml, openTypeChartModal } from './typeChartModal.js?v=68';
+import { buildTypeMiniStripHtml, openTypeChartModal } from './typeChartModal.js?v=76';
 
 let state = loadGameState();
 let currentTab = 'pack';
@@ -301,6 +302,19 @@ function renderBattleTab() {
       </div>
     </div>
 
+    <div class="lan-pvp-card">
+      <div class="section-header-card">
+        <div>
+          <h2 class="section-title">📡 同じWi-Fiで対戦（LAN PvP）</h2>
+          <div class="section-sub">同じWi-Fiのスマホ同士・PCとスマホでリアルタイム対人戦！</div>
+        </div>
+        <span class="lan-live-pill">LIVE</span>
+      </div>
+      <button class="btn-primary lan-pvp-open-btn" id="openLanPvpBtn" ${!deckReady ? 'disabled' : ''}>
+        📡 部屋をつくる ／ 部屋に入る
+      </button>
+    </div>
+
     <div class="dungeon-card">
       <div class="section-header-card">
         <div>
@@ -402,8 +416,8 @@ function renderBattleTab() {
 
     <div class="pvp-roadmap-card">
       <div>
-        <div style="font-weight:900;font-size:13.5px;">🌐 オンラインPvP対戦（ルームマッチ／ランク戦）</div>
-        <div class="section-sub">Phase 2実装予定：バトルエンジン分離済みのためそのまま対戦対応予定</div>
+        <div style="font-weight:900;font-size:13.5px;">🌐 インターネット遠隔PvP（ランク戦／全国マッチ）</div>
+        <div class="section-sub">同じWi-Fi対戦が稼働中！今後のクラウド連携で遠隔対戦へ拡張予定</div>
       </div>
       <span class="soon-pill">Phase 2</span>
     </div>
@@ -513,6 +527,30 @@ function renderBattleTab() {
       onInspectCard: inspectCard
     });
   };
+
+  appMain.querySelector('#openLanPvpBtn')?.addEventListener('click', () => {
+    SFX.tap();
+    openLanPvpLobbyModal({
+      gameState: state,
+      playerDeck: getActiveDeck(state),
+      onToast: showToast,
+      onMatchReady: (session) => {
+        const peerName = session.peerProfile?.name || '対戦相手';
+        showToast(`⚔️ ${peerName}とマッチング成立！バトル開始！`);
+        launchBattleModal({
+          gameState: state,
+          playerDeck: getActiveDeck(state),
+          stage: null,
+          isDungeon: false,
+          pvp: { session },
+          onFinish: () => {
+            updateHeader();
+            renderBattleTab();
+          }
+        });
+      }
+    });
+  });
 
   appMain.querySelector('#startDungeonBtn').addEventListener('click', () => {
     SFX.tap();

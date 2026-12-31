@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vitalia-tcg-v74';
+const CACHE_NAME = 'vitalia-tcg-v76';
 const ASSETS = [
   './',
   './index.html',
@@ -25,6 +25,9 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  // PvP API・SSEストリームはService Workerを通さずネットワーク直結にする
+  if (url.pathname.startsWith('/api/')) return;
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
   );

@@ -2,7 +2,7 @@
  * packOpening.js
  * ポケポケ風「スワイプでビリッと開封 → 1枚ずつめくる（10連は高レアハイライト＋スキップ可） → リザルト」体験
  */
-import { PACKS, RARITIES, rollPack } from '../data/cards.js?v=68';
+import { PACKS, RARITIES, rollPack } from '../data/cards.js?v=76';
 import {
   addCardToCollection,
   consumeMultiPackCost,
@@ -10,9 +10,9 @@ import {
   getFlairTier,
   recordMissionProgress,
   saveGameState
-} from '../storage/gameStorage.js?v=74';
-import { PACK_COST_VP } from '../storage/vitalBridge.js?v=71';
-import { renderCardElement } from './cardRenderer.js?v=68';
+} from '../storage/gameStorage.js?v=76';
+import { PACK_COST_VP } from '../storage/vitalBridge.js?v=76';
+import { renderCardElement } from './cardRenderer.js?v=76';
 import { SFX } from './sound.js';
 
 export function startPackOpeningOverlay({ state, packId, useFree, packCount = 1, onComplete, onInspectCard }) {

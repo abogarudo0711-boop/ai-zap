@@ -2,7 +2,7 @@
  * typeChartModal.js
  * 属性優越（5属性ループ・弱点+20）＆ 状態異常3種をアプリ内どこからでも即確認できるガイドUI
  */
-import { ELEMENTS, STATUS_INFO, WEAKNESS_BONUS } from '../data/cards.js?v=68';
+import { ELEMENTS, STATUS_INFO, WEAKNESS_BONUS } from '../data/cards.js?v=76';
 import { SFX } from './sound.js';
 
 // 優越ループ順（左の属性が右の属性に対して有利：+20ダメージ）

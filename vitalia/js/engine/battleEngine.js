@@ -8,7 +8,7 @@
  * - 📜 構造化行動記録（最大200件）：自分／相手／ターン／種別タグ付きで全履歴をいつでも振り返り可能
  * - 複数状態異常（statuses配列）・コーチラグ固有😴眠気脱力ガード(-30)・✨無痛状態・🛡反動無効・2T技エネ割引
  */
-import { STATUS_INFO, WEAKNESS_BONUS, getCardById, isWeakAgainst } from '../data/cards.js?v=68';
+import { STATUS_INFO, WEAKNESS_BONUS, getCardById, isWeakAgainst } from '../data/cards.js?v=76';
 
 let uidSeq = 1;
 let logSeq = 1;
@@ -287,19 +287,23 @@ function createPlayerState(config, autoPlaceActive = false) {
   return player;
 }
 
-export function createBattle(playerConfig, opponentConfig, firstPlayer = 0) {
+export function createBattle(playerConfig, opponentConfig, firstPlayer = 0, options = {}) {
+  const mode = options?.mode === 'pvp' ? 'pvp' : 'solo';
   const state = {
+    mode,
     turn: 0,
     firstPlayer,
     activePlayer: firstPlayer,
     phase: 'setup',
+    setupReady: [false, mode !== 'pvp'],
     chooseForPlayer: null,
     pendingAdvanceTurn: null, // null | 'full' | 'switch_only'
     winner: null,
     winReason: '',
+    winReasonCode: '',
     players: [
       createPlayerState(playerConfig, false),
-      createPlayerState(opponentConfig, true)
+      createPlayerState(opponentConfig, mode !== 'pvp')
     ],
     log: [{
       id: logSeq++,
@@ -314,10 +318,12 @@ export function createBattle(playerConfig, opponentConfig, firstPlayer = 0) {
 }
 
 /** セットアップフェーズ：プレイヤーが初期たねをバトル場 or ベンチへ配置 */
-export function setupPlaceBasic(state, handIndex, targetZone = 'active') {
+export function setupPlaceBasic(state, handIndex, targetZone = 'active', playerIndex = 0) {
   state.lastEvents = [];
   if (state.phase !== 'setup') return { ok: false, error: 'セットアップ中ではありません' };
-  const p = state.players[0];
+  if (state.setupReady?.[playerIndex]) return { ok: false, error: '準備完了を解除してから変更してください' };
+  const p = state.players[playerIndex];
+  if (!p) return { ok: false, error: 'プレイヤーが見つかりません' };
   const cardId = p.hand[handIndex];
   const card = getCardById(cardId);
   if (!card || card.type !== 'unit' || card.stage !== 'basic') {
@@ -329,8 +335,8 @@ export function setupPlaceBasic(state, handIndex, targetZone = 'active') {
     p.hand.splice(handIndex, 1);
     const unit = createUnitInstance(cardId, 0, p.buffs.bonusHp);
     p.active = unit;
-    addLog(state, `${p.name}は最初のバトル場に《${card.name}》を選んだ！`, 0, 'summon');
-    pushEvent(state, 'summon', { player: 0, cardId, uid: unit.uid, zone: 'active' });
+    addLog(state, `${p.name}は最初のバトル場に《${card.name}》を選んだ！`, playerIndex, 'summon');
+    pushEvent(state, 'summon', { player: playerIndex, cardId, uid: unit.uid, zone: 'active' });
     return { ok: true, uid: unit.uid };
   }
 
@@ -340,8 +346,8 @@ export function setupPlaceBasic(state, handIndex, targetZone = 'active') {
     p.hand.splice(handIndex, 1);
     const unit = createUnitInstance(cardId, 0, p.buffs.bonusHp);
     p.bench.push(unit);
-    addLog(state, `${p.name}は初期ベンチに《${card.name}》を配置した！`, 0, 'summon');
-    pushEvent(state, 'summon', { player: 0, cardId, uid: unit.uid, zone: 'bench' });
+    addLog(state, `${p.name}は初期ベンチに《${card.name}》を配置した！`, playerIndex, 'summon');
+    pushEvent(state, 'summon', { player: playerIndex, cardId, uid: unit.uid, zone: 'bench' });
     return { ok: true, uid: unit.uid };
   }
 
@@ -349,10 +355,12 @@ export function setupPlaceBasic(state, handIndex, targetZone = 'active') {
 }
 
 /** セットアップ中にバトル場のたねを手札へ戻して選び直す */
-export function setupReturnToHand(state, zone, benchIndex = 0) {
+export function setupReturnToHand(state, zone, benchIndex = 0, playerIndex = 0) {
   state.lastEvents = [];
   if (state.phase !== 'setup') return { ok: false };
-  const p = state.players[0];
+  if (state.setupReady?.[playerIndex]) return { ok: false, error: '準備完了を解除してから選び直してください' };
+  const p = state.players[playerIndex];
+  if (!p) return { ok: false };
   if (zone === 'active' && p.active) {
     p.hand.push(p.active.cardId);
     p.active = null;
@@ -369,12 +377,34 @@ export function setupReturnToHand(state, zone, benchIndex = 0) {
   return { ok: false };
 }
 
+/** PvPセットアップフェーズ：準備完了の切り替え（両者揃うと bothReady: true） */
+export function setSetupReady(state, playerIndex = 0, ready = true) {
+  state.lastEvents = [];
+  if (state.phase !== 'setup') return { ok: false, error: 'セットアップ中ではありません' };
+  const p = state.players[playerIndex];
+  if (!p) return { ok: false, error: 'プレイヤーが見つかりません' };
+  if (ready && !p.active) {
+    return { ok: false, error: '最初のバトル場に出す「🌱 ベースバイタリア」を選んでください' };
+  }
+  if (!Array.isArray(state.setupReady)) state.setupReady = [false, false];
+  state.setupReady[playerIndex] = Boolean(ready);
+  return {
+    ok: true,
+    ready: state.setupReady[playerIndex],
+    bothReady: Boolean(state.setupReady[0] && state.setupReady[1])
+  };
+}
+
 /** セットアップ完了 → 先攻・後攻確定（コイントス結果反映）＆ターン1開始！ */
 export function finishSetup(state, firstPlayerOverride = null) {
   state.lastEvents = [];
   if (state.phase !== 'setup') return { ok: false, error: 'セットアップ中ではありません' };
-  const p = state.players[0];
-  if (!p.active) return { ok: false, error: '最初のバトル場に出す「🌱 ベースバイタリア」を選んでください' };
+  const p0 = state.players[0];
+  const p1 = state.players[1];
+  if (!p0.active) return { ok: false, error: '最初のバトル場に出す「🌱 ベースバイタリア」を選んでください' };
+  if (state.mode === 'pvp' && !p1.active) {
+    return { ok: false, error: '相手の初期配置が完了していません' };
+  }
 
   if (firstPlayerOverride === 0 || firstPlayerOverride === 1) {
     state.firstPlayer = firstPlayerOverride;
@@ -382,6 +412,7 @@ export function finishSetup(state, firstPlayerOverride = null) {
     state.firstPlayer = Math.random() < 0.5 ? 0 : 1;
   }
 
+  state.setupReady = [true, true];
   state.phase = 'main';
   state.turn = 1;
   state.activePlayer = state.firstPlayer;
@@ -1416,32 +1447,38 @@ function checkKnockouts(state) {
   const p1Down = state.players[1].leaderHp <= 0;
   if (p0Down && p1Down) {
     const winner = state.activePlayer;
-    finishBattle(state, winner, winner === 0 ? '相打ちの末、攻撃側のあなたが勝利！' : '相打ちの末、攻撃側の相手が勝利…');
+    finishBattle(state, winner, winner === 0 ? '相打ちの末、攻撃側のあなたが勝利！' : '相打ちの末、攻撃側の相手が勝利…', 'tie_ko');
     return;
   }
   if (p1Down) {
-    finishBattle(state, 0, '相手リーダーのHPを0にして勝利！');
+    finishBattle(state, 0, '相手リーダーのHPを0にして勝利！', 'leader_hp_zero');
     return;
   }
   if (p0Down) {
-    finishBattle(state, 1, '自分のリーダーHPが0になった…');
+    finishBattle(state, 1, '自分のリーダーHPが0になった…', 'leader_hp_zero');
     return;
   }
 
-  if (!state.players[1].active) resolveMissingActive(state, 1);
-  if (state.phase !== 'ended' && !state.players[0].active) resolveMissingActive(state, 0);
+  if (state.phase === 'main' && !state.players[1].active) resolveMissingActive(state, 1);
+  if (state.phase === 'main' && !state.players[0].active) resolveMissingActive(state, 0);
 }
 
 function resolveMissingActive(state, playerIndex) {
   const p = state.players[playerIndex];
   if (p.bench.length === 0) {
     const winner = 1 - playerIndex;
-    finishBattle(state, winner, winner === 0 ? '相手の場のバイタリアを全滅させた！' : '自分の場のバイタリアがいなくなった…');
+    finishBattle(
+      state,
+      winner,
+      winner === 0 ? '相手の場のバイタリアを全滅させた！' : '自分の場のバイタリアがいなくなった…',
+      'no_bench'
+    );
     return;
   }
-  if (playerIndex === 0 && p.bench.length > 1) {
+  const isHumanPlayer = state.mode === 'pvp' || playerIndex === 0;
+  if (isHumanPlayer && p.bench.length > 1) {
     state.phase = 'choose_active';
-    state.chooseForPlayer = 0;
+    state.chooseForPlayer = playerIndex;
   } else {
     let bestIdx = 0;
     p.bench.forEach((u, i) => {
@@ -1450,6 +1487,7 @@ function resolveMissingActive(state, playerIndex) {
     const [promoted] = p.bench.splice(bestIdx, 1);
     p.active = promoted;
     addLog(state, `⚔️ ${p.name}はベンチから《${getCardById(promoted.cardId).name}》をバトル場へ出した！`, playerIndex, 'summon');
+    pushEvent(state, 'summon', { player: playerIndex, cardId: promoted.cardId, uid: promoted.uid, zone: 'active' });
   }
 }
 
@@ -1463,8 +1501,14 @@ export function chooseNewActive(state, playerIndex, benchIndex) {
   const [promoted] = p.bench.splice(benchIndex, 1);
   p.active = promoted;
   addLog(state, `⚔️ ${p.name}は《${getCardById(promoted.cardId).name}》をバトル場へ送り出した！`, playerIndex, 'summon');
+  pushEvent(state, 'summon', { player: playerIndex, cardId: promoted.cardId, uid: promoted.uid, zone: 'active' });
   state.phase = 'main';
   state.chooseForPlayer = null;
+
+  // 相打ち・反動自滅でもう片方もバトル場不在だった場合は先にそちらの選出を解決する
+  if (!state.players[0].active) resolveMissingActive(state, 0);
+  if (state.phase === 'main' && !state.players[1].active) resolveMissingActive(state, 1);
+  if (state.phase !== 'main') return { ok: true };
 
   const pending = state.pendingAdvanceTurn;
   state.pendingAdvanceTurn = null;
@@ -1523,10 +1567,152 @@ function advanceTurn(state, skipEndStatusTicks = false) {
   startTurnInternal(state, state.activePlayer, false);
 }
 
-function finishBattle(state, winnerIndex, reason) {
+function formatWinReasonForPerspective(reasonCode, didViewerWin, fallbackReason = '') {
+  if (reasonCode === 'leader_hp_zero') {
+    return didViewerWin ? '相手リーダーのHPを0にして勝利！' : '自分のリーダーHPが0になった…';
+  }
+  if (reasonCode === 'tie_ko') {
+    return didViewerWin ? '相打ちの末、攻撃側のあなたが勝利！' : '相打ちの末、攻撃側の相手が勝利…';
+  }
+  if (reasonCode === 'no_bench') {
+    return didViewerWin ? '相手の場のバイタリアを全滅させた！' : '自分の場のバイタリアがいなくなった…';
+  }
+  if (reasonCode === 'surrender') {
+    return didViewerWin ? '相手が降参したため勝利！' : '降参しました…';
+  }
+  if (reasonCode === 'disconnect') {
+    return didViewerWin ? '相手との通信が切れたため勝利！' : '通信が切断されました…';
+  }
+  return fallbackReason || (didViewerWin ? 'バトルに勝利しました！' : 'バトルに敗北しました…');
+}
+
+function finishBattle(state, winnerIndex, reason, reasonCode = 'generic') {
   state.phase = 'ended';
   state.winner = winnerIndex;
+  state.winReasonCode = reasonCode;
   state.winReason = reason;
-  addLog(state, `🎉 バトル終了：${state.players[winnerIndex].name}の勝利！（${reason}）`, 'system', 'system');
-  pushEvent(state, 'battle_end', { winner: winnerIndex, reason });
+  addLog(state, `🎉 バトル終了：${state.players[winnerIndex].name}の勝利！`, 'system', 'system');
+  pushEvent(state, 'battle_end', { winner: winnerIndex, reason, reasonCode });
+}
+
+/** PvP用の降参・切断決着処理 */
+export function forfeitBattle(state, loserIndex, reasonCode = 'surrender') {
+  state.lastEvents = [];
+  if (state.phase === 'ended') return { ok: false };
+  const winnerIndex = 1 - loserIndex;
+  const loserName = state.players[loserIndex]?.name || 'プレイヤー';
+  const reason = reasonCode === 'disconnect'
+    ? `${loserName}との通信が切断された`
+    : `${loserName}が降参した`;
+  addLog(state, `🏳️ ${reason}`, loserIndex, 'system');
+  finishBattle(state, winnerIndex, formatWinReasonForPerspective(reasonCode, winnerIndex === 0, reason), reasonCode);
+  return { ok: true, winner: winnerIndex };
+}
+
+function maskUnitForHiddenSetup(unit) {
+  if (!unit) return null;
+  return {
+    uid: unit.uid,
+    cardId: '__facedown__',
+    baseId: '__facedown__',
+    hp: 0,
+    maxHp: 0,
+    energy: 0,
+    summonedTurn: 0,
+    shieldNext: 0,
+    status: null,
+    statuses: [],
+    sleepLocked: false,
+    selfSleepGuard: false,
+    painless: false
+  };
+}
+
+function clonePlayerForView(player, hideSecrets = false, hideSetupUnits = false) {
+  const cloned = {
+    ...player,
+    buffs: { ...(player.buffs || {}) },
+    discard: [...(player.discard || [])],
+    hand: hideSecrets ? Array(player.hand.length).fill('__hidden__') : [...player.hand],
+    deck: hideSecrets ? Array(player.deck.length).fill('__hidden__') : [...player.deck],
+    active: player.active
+      ? (hideSetupUnits
+        ? maskUnitForHiddenSetup(player.active)
+        : { ...player.active, statuses: [...getUnitStatuses(player.active)] })
+      : null,
+    bench: (player.bench || []).map((u) => (
+      hideSetupUnits
+        ? maskUnitForHiddenSetup(u)
+        : { ...u, statuses: [...getUnitStatuses(u)] }
+    ))
+  };
+  return cloned;
+}
+
+/**
+ * ホストの正バトル状態から viewerIndex (0 or 1) 専用の視点＆秘密情報マスク済み状態を生成する。
+ * 返却される状態では常に players[0] が自分、players[1] が相手になる。
+ */
+export function createPerspectiveState(state, viewerIndex = 0) {
+  const flip = (idx) => (idx === 0 || idx === 1 ? (viewerIndex === 0 ? idx : 1 - idx) : idx);
+  const selfIdx = viewerIndex;
+  const oppIdx = 1 - viewerIndex;
+  const isSetup = state.phase === 'setup';
+  const mappedWinner = state.winner === null || state.winner === undefined ? null : flip(state.winner);
+
+  const mappedLog = (state.log || []).map((entry) => {
+    const mappedActor = (entry.actor === 0 || entry.actor === 1) ? flip(entry.actor) : entry.actor;
+    let text = entry.text;
+    // セットアップ中は相手がどのベースを置いたかログから漏れないように伏せる
+    if (isSetup && entry.kind === 'summon' && entry.actor === oppIdx) {
+      text = `🌱 ${state.players[oppIdx]?.name || '相手'}は初期バイタリアを伏せて配置した！`;
+    }
+    return { ...entry, actor: mappedActor, text };
+  });
+
+  return {
+    mode: state.mode || 'pvp',
+    turn: state.turn,
+    firstPlayer: flip(state.firstPlayer),
+    activePlayer: flip(state.activePlayer),
+    phase: state.phase,
+    setupReady: [
+      Boolean(state.setupReady?.[selfIdx]),
+      Boolean(state.setupReady?.[oppIdx])
+    ],
+    chooseForPlayer: state.chooseForPlayer === null || state.chooseForPlayer === undefined
+      ? null
+      : flip(state.chooseForPlayer),
+    pendingAdvanceTurn: state.pendingAdvanceTurn,
+    winner: mappedWinner,
+    winReasonCode: state.winReasonCode || '',
+    winReason: mappedWinner === null
+      ? ''
+      : formatWinReasonForPerspective(state.winReasonCode, mappedWinner === 0, state.winReason),
+    players: [
+      clonePlayerForView(state.players[selfIdx], false, false),
+      clonePlayerForView(state.players[oppIdx], true, isSetup)
+    ],
+    log: mappedLog,
+    lastEvents: []
+  };
+}
+
+/** 演出イベント列を viewerIndex (0 or 1) 視点へ変換（セットアップ中の相手カードIDも伏せる） */
+export function remapEventsForViewer(events, viewerIndex = 0, phase = 'main') {
+  const flip = (idx) => (idx === 0 || idx === 1 ? (viewerIndex === 0 ? idx : 1 - idx) : idx);
+  const idxKeys = ['player', 'attacker', 'targetPlayer', 'loser', 'scorer', 'firstPlayer', 'winner'];
+  return (events || []).map((ev) => {
+    const copy = { ...ev };
+    for (const k of idxKeys) {
+      if (copy[k] === 0 || copy[k] === 1) {
+        copy[k] = flip(copy[k]);
+      }
+    }
+    if (phase === 'setup' && copy.type === 'summon' && copy.player === 1) {
+      copy.cardId = '__facedown__';
+      copy.isCheat = false;
+    }
+    return copy;
+  });
 }

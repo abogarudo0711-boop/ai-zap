@@ -2,8 +2,8 @@
  * gameStorage.js
  * VITALIA セーブデータ永続化（localStorage）・スターター配布・デイリーミッション・JSONバックアップ
  */
-import { CARDS, RARITIES } from '../data/cards.js?v=68';
-import { FREE_PACK_INTERVAL_MS, MAX_FREE_PACKS, refreshFreePacks } from './vitalBridge.js?v=71';
+import { CARDS, RARITIES } from '../data/cards.js?v=76';
+import { FREE_PACK_INTERVAL_MS, MAX_FREE_PACKS, refreshFreePacks } from './vitalBridge.js?v=76';
 
 export const STORAGE_KEY = 'vitalia_tcg_state_v1';
 export const MAX_DECK_SLOTS = 5;

@@ -2,8 +2,8 @@
  * battleView.js
  * VITALIA 全画面バトル盤面UI（V3：初期たね手動選択 ＋ 攻撃/被弾/サポート/チート全エフェクト実装）
  */
-import { ELEMENTS, STATUS_INFO, WEAKNESS_BONUS, getCardById, getWeaknessElement, isForbiddenCard, isWeakAgainst } from '../data/cards.js?v=68';
-import { DUNGEON_BUFFS } from '../data/stages.js?v=70';
+import { ELEMENTS, STATUS_INFO, WEAKNESS_BONUS, getCardById, getWeaknessElement, isForbiddenCard, isWeakAgainst } from '../data/cards.js?v=76';
+import { DUNGEON_BUFFS } from '../data/stages.js?v=76';
 import {
   activateZone,
   attachEnergy,
@@ -13,9 +13,11 @@ import {
   canUseZone,
   chooseNewActive,
   createBattle,
+  createPerspectiveState,
   endTurn,
   estimateMoveDamage,
   finishSetup,
+  forfeitBattle,
   getEffectiveMoveCost,
   getEvolvableTargets,
   getMaxZoneGauge,
@@ -25,16 +27,18 @@ import {
   hasStatus,
   isPassiveLeader,
   playHandCard,
+  remapEventsForViewer,
   retreatActive,
+  setSetupReady,
   setupPlaceBasic,
   setupReturnToHand,
   useMove
-} from '../engine/battleEngine.js?v=68';
-import { executeNextAiStep } from '../engine/cpuAi.js?v=70';
-import { getFlairTier, recordMissionProgress, saveGameState } from '../storage/gameStorage.js?v=74';
-import { renderCardElement } from './cardRenderer.js?v=68';
+} from '../engine/battleEngine.js?v=76';
+import { executeNextAiStep } from '../engine/cpuAi.js?v=76';
+import { getFlairTier, recordMissionProgress, saveGameState } from '../storage/gameStorage.js?v=76';
+import { renderCardElement } from './cardRenderer.js?v=76';
 import { SFX } from './sound.js';
-import { openTypeChartModal } from './typeChartModal.js?v=68';
+import { openTypeChartModal } from './typeChartModal.js?v=76';
 
 export function launchBattleModal({
   gameState,
@@ -43,32 +47,161 @@ export function launchBattleModal({
   isDungeon = false,
   dungeonFloor = 1,
   dungeonBuffs = [],
+  pvp = null,
   onFinish
 }) {
+  const isPvp = Boolean(pvp?.session);
+  const pvpSession = pvp?.session || null;
+  const pvpRole = pvpSession?.role || null; // 'host' | 'guest'
+  const opponentFlairs = isPvp ? (pvpSession?.peerProfile?.flairs || {}) : {};
+  const getCardFlairForSide = (cardId, isPlayerSide) => {
+    if (!cardId) return 0;
+    return isPlayerSide ? getFlairTier(gameState, cardId) : (opponentFlairs[cardId] || 0);
+  };
+
   const combinedBuffs = { bonusDamage: 0, bonusHp: 0, startGauge: 0, bonusOpeningDraw: 0 };
-  for (const buffId of dungeonBuffs) {
-    const b = DUNGEON_BUFFS.find((x) => x.id === buffId);
-    if (!b) continue;
-    combinedBuffs.bonusDamage += b.effect.bonusDamage || 0;
-    combinedBuffs.bonusHp += b.effect.bonusHp || 0;
-    combinedBuffs.startGauge += b.effect.startGauge || 0;
-    combinedBuffs.bonusOpeningDraw += b.effect.bonusOpeningDraw || 0;
+  if (!isPvp) {
+    for (const buffId of dungeonBuffs) {
+      const b = DUNGEON_BUFFS.find((x) => x.id === buffId);
+      if (!b) continue;
+      combinedBuffs.bonusDamage += b.effect.bonusDamage || 0;
+      combinedBuffs.bonusHp += b.effect.bonusHp || 0;
+      combinedBuffs.startGauge += b.effect.startGauge || 0;
+      combinedBuffs.bonusOpeningDraw += b.effect.bonusOpeningDraw || 0;
+    }
   }
 
-  const battle = createBattle(
-    {
-      name: gameState.playerName || 'あなた',
-      leaderId: playerDeck.leaderId,
-      deck: playerDeck.cards,
-      buffs: combinedBuffs
-    },
-    {
-      name: stage.name.split('：')[1] || stage.name,
-      leaderId: stage.leaderId,
-      deck: stage.deck
-    },
-    0
-  );
+  let hostMasterBattle = null;
+  let battle = null;
+  let pvpSyncSeq = 0;
+  let lastAppliedSyncSeq = 0;
+  let pvpActionPending = false;
+  let pvpPendingTimer = null;
+  let pvpWaitingInitialSync = false;
+  let pvpConnectionStatus = isPvp ? (pvpSession.connectionState || 'open') : 'solo';
+  let myRematchRequested = false;
+  let peerRematchRequested = false;
+  let peerDisconnected = false;
+
+  const createPlaceholderGuestBattle = (selfProf, peerProf) => {
+    const selfMaxHp = getCardById(selfProf?.leaderId)?.leaderHp ?? 280;
+    const peerMaxHp = getCardById(peerProf?.leaderId)?.leaderHp ?? 280;
+    return {
+      mode: 'pvp',
+      turn: 0,
+      firstPlayer: 0,
+      activePlayer: 0,
+      phase: 'setup',
+      setupReady: [false, false],
+      chooseForPlayer: null,
+      pendingAdvanceTurn: null,
+      winner: null,
+      winReason: '',
+      winReasonCode: '',
+      players: [
+        {
+          name: selfProf?.name || gameState.playerName || 'あなた',
+          leaderId: selfProf?.leaderId || playerDeck.leaderId,
+          leaderHp: selfMaxHp,
+          maxLeaderHp: selfMaxHp,
+          koCount: 0,
+          leaderDamageDealt: 0,
+          deck: [],
+          hand: [],
+          discard: [],
+          active: null,
+          bench: [],
+          vitalGauge: 0,
+          zoneUsed: false,
+          zoneUsedThisTurn: false,
+          zoneUseCount: 0,
+          energyAvailable: false,
+          supportUsed: false,
+          damageBuff: 0,
+          nextTurnDamageBuff: 0,
+          freeRetreat: false,
+          nullifyRecoil: false,
+          moveCostDiscount: 0,
+          moveCostDiscountTurns: 0,
+          buffs: { bonusDamage: 0, bonusHp: 0, startGauge: 0, bonusOpeningDraw: 0 }
+        },
+        {
+          name: peerProf?.name || '対戦相手',
+          leaderId: peerProf?.leaderId || playerDeck.leaderId,
+          leaderHp: peerMaxHp,
+          maxLeaderHp: peerMaxHp,
+          koCount: 0,
+          leaderDamageDealt: 0,
+          deck: [],
+          hand: [],
+          discard: [],
+          active: null,
+          bench: [],
+          vitalGauge: 0,
+          zoneUsed: false,
+          zoneUsedThisTurn: false,
+          zoneUseCount: 0,
+          energyAvailable: false,
+          supportUsed: false,
+          damageBuff: 0,
+          nextTurnDamageBuff: 0,
+          freeRetreat: false,
+          nullifyRecoil: false,
+          moveCostDiscount: 0,
+          moveCostDiscountTurns: 0,
+          buffs: { bonusDamage: 0, bonusHp: 0, startGauge: 0, bonusOpeningDraw: 0 }
+        }
+      ],
+      log: [{
+        id: 1,
+        turn: 0,
+        actor: 'system',
+        kind: 'system',
+        text: '📡 ホストから初期手札を受信しています…'
+      }],
+      lastEvents: []
+    };
+  };
+
+  if (isPvp) {
+    if (pvpRole === 'host') {
+      const hostProf = pvpSession.selfProfile;
+      const guestProf = pvpSession.peerProfile;
+      hostMasterBattle = createBattle(
+        {
+          name: hostProf?.name || gameState.playerName || 'ホスト',
+          leaderId: hostProf?.leaderId || playerDeck.leaderId,
+          deck: hostProf?.deck || playerDeck.cards
+        },
+        {
+          name: guestProf?.name || 'ゲスト',
+          leaderId: guestProf?.leaderId || playerDeck.leaderId,
+          deck: guestProf?.deck || playerDeck.cards
+        },
+        0,
+        { mode: 'pvp' }
+      );
+      battle = createPerspectiveState(hostMasterBattle, 0);
+    } else {
+      pvpWaitingInitialSync = true;
+      battle = createPlaceholderGuestBattle(pvpSession.selfProfile, pvpSession.peerProfile);
+    }
+  } else {
+    battle = createBattle(
+      {
+        name: gameState.playerName || 'あなた',
+        leaderId: playerDeck.leaderId,
+        deck: playerDeck.cards,
+        buffs: combinedBuffs
+      },
+      {
+        name: stage.name.split('：')[1] || stage.name,
+        leaderId: stage.leaderId,
+        deck: stage.deck
+      },
+      0
+    );
+  }
 
   let interactionMode = null; // null | { type: 'energy' } | { type: 'retreat' }
   let cpuTimer = null;
@@ -130,8 +263,37 @@ export function launchBattleModal({
       clearTimeout(resultTimer);
       resultTimer = null;
     }
+    if (pvpPendingTimer) {
+      clearTimeout(pvpPendingTimer);
+      pvpPendingTimer = null;
+    }
     clearAutoTimer();
     dismissActiveStep();
+  };
+
+  let pvpUnsubscribers = [];
+  const detachPvpListeners = () => {
+    for (const unsub of pvpUnsubscribers) {
+      try { unsub?.(); } catch {}
+    }
+    pvpUnsubscribers = [];
+  };
+
+  const setPvpPending = (pending) => {
+    pvpActionPending = pending;
+    if (pvpPendingTimer) {
+      clearTimeout(pvpPendingTimer);
+      pvpPendingTimer = null;
+    }
+    if (pending) {
+      pvpPendingTimer = setTimeout(() => {
+        pvpPendingTimer = null;
+        if (pvpActionPending) {
+          pvpActionPending = false;
+          render();
+        }
+      }, 3500);
+    }
   };
 
   const overlay = document.createElement('div');
@@ -289,7 +451,7 @@ export function launchBattleModal({
       slot?.appendChild(renderCardElement(card, {
         size: 'sm',
         tilt: false,
-        flairTier: isPlayer ? getFlairTier(gameState, card.id) : 0
+        flairTier: getCardFlairForSide(card.id, isPlayer)
       }));
     }
     return presentStepOverlay(wrap, { durationMs, fastDurationMs });
@@ -820,8 +982,9 @@ export function launchBattleModal({
         if (step.kind === 'play_spell') {
           const card = getCardById(ev.cardId);
           const isMe = ev.player === 0;
+          const oppNameLabel = isPvp ? `👤 ${battle.players[1]?.name || '相手'}` : '🤖 相手';
           const kindLabel = ev.cardType === 'gear' ? '🔧 ギア' : '📣 サポート';
-          const actor = isMe ? `あなた：${kindLabel}` : `🤖 相手が${kindLabel}を使用`;
+          const actor = isMe ? `あなた：${kindLabel}` : `${oppNameLabel}が${kindLabel}を使用`;
           const variant = ev.isCheat ? 'cheat' : ev.cardType === 'gear' ? 'gear' : 'support';
           if (ev.isCheat) SFX.cheat();
           else SFX.spell();
@@ -850,6 +1013,7 @@ export function launchBattleModal({
           SFX.evolve();
           const card = getCardById(ev.cardId);
           const isMe = ev.player === 0;
+          const oppNameLabel = isPvp ? `👤 ${battle.players[1]?.name || '相手'}` : '🤖 相手';
           const unitEl = findUnitEl(ev.uid);
           if (unitEl) {
             unitEl.classList.add('fx-evolve-burst');
@@ -858,7 +1022,7 @@ export function launchBattleModal({
           }
           await showPokeCardShowcase({
             card,
-            actorLabel: isMe ? '⬆ ビルドアップ！' : '🤖 相手がビルドアップ！',
+            actorLabel: isMe ? '⬆ ビルドアップ！' : `${oppNameLabel}がビルドアップ！`,
             titleText: `${card?.name || ''}（HP ${card?.hp || ''}）`,
             variant: ev.isCheat ? 'cheat' : 'evolve',
             durationMs: isMe ? 900 : 1180,
@@ -871,6 +1035,7 @@ export function launchBattleModal({
         if (step.kind === 'zone') {
           const ld = getCardById(ev.leaderId);
           const isMe = ev.player === 0;
+          const oppNameLabel = isPvp ? `👤 ${battle.players[1]?.name || '相手'}` : '🤖 相手';
           if (ev.isCheat) SFX.cheat();
           SFX.zone();
           const chips = [];
@@ -882,7 +1047,7 @@ export function launchBattleModal({
           if (ld) {
             await showPokeCardShowcase({
               card: ld,
-              actorLabel: isMe ? `🌟 ZONE覚醒（${ev.useCount || 1}回目）` : `🤖 相手ZONE覚醒（${ev.useCount || 1}回目）`,
+              actorLabel: isMe ? `🌟 ZONE覚醒（${ev.useCount || 1}回目）` : `${oppNameLabel} ZONE覚醒（${ev.useCount || 1}回目）`,
               titleText: `【${ld.zoneName}】`,
               resultChips: chips,
               variant: ev.isCheat ? 'cheat' : 'zone',
@@ -933,7 +1098,9 @@ export function launchBattleModal({
           // 盤面を見せたままスマートなワザ結果ピルで完結（暗転モーダルなし！）
           await showBoardActionPill({
             icon: ev.isCheat ? '😈' : '💥',
-            actor: ev.attacker === 0 ? `${ev.attackerName} の攻撃` : `🤖 相手：${ev.attackerName}`,
+            actor: ev.attacker === 0
+              ? `${ev.attackerName} の攻撃`
+              : `${isPvp ? `👤 ${battle.players[1]?.name || '相手'}` : '🤖 相手'}：${ev.attackerName}`,
             text: `【${ev.moveName}】 → ${ev.targetName} に ${ev.damage} ダメージ`,
             chips,
             variant: ev.isCheat ? 'cheat' : 'attack',
@@ -955,7 +1122,7 @@ export function launchBattleModal({
           await showBannerCutIn({
             tag: isBig ? '👑 BIG KNOCKOUT!! 👑' : '🏆 KNOCKOUT!!',
             title: `${ev.cardName} 撃破！`,
-            sub: `${ev.loser === 0 ? 'あなた' : '相手'}のリーダーへ -${ev.leaderDamage} 直撃！（残HP ${ev.leaderHpAfter}/${ev.leaderMaxHp}）`,
+            sub: `${ev.loser === 0 ? 'あなた' : (isPvp ? (battle.players[1]?.name || '相手') : '相手')}のリーダーへ -${ev.leaderDamage} 直撃！（残HP ${ev.leaderHpAfter}/${ev.leaderMaxHp}）`,
             variant: isBig ? 'ex-ko' : 'ko',
             durationMs: 1120,
             fastDurationMs: 440
@@ -978,12 +1145,16 @@ export function launchBattleModal({
         }
 
         if (step.kind === 'summon') {
+          if (ev.cardId === '__facedown__') {
+            SFX.tap();
+            continue;
+          }
           triggerBoardFx(ev);
           if (ev.player === 1) {
             const card = getCardById(ev.cardId);
             await showBoardActionPill({
               icon: '🌱',
-              actor: '🤖 相手',
+              actor: isPvp ? `👤 ${battle.players[1]?.name || '相手'}` : '🤖 相手',
               text: `${card?.name || ''} を${ev.zone === 'active' ? 'バトル場' : 'ベンチ'}に出した`,
               variant: 'subtle',
               durationMs: 620,
@@ -999,7 +1170,7 @@ export function launchBattleModal({
             const card = findUnitCardByUid(ev.uid, 1);
             await showBoardActionPill({
               icon: '⇄',
-              actor: '🤖 相手',
+              actor: isPvp ? `👤 ${battle.players[1]?.name || '相手'}` : '🤖 相手',
               text: `${card?.name || ''} と交代`,
               variant: 'subtle',
               durationMs: 620,
@@ -1015,7 +1186,7 @@ export function launchBattleModal({
             const card = findUnitCardByUid(ev.uid, 1);
             await showBoardActionPill({
               icon: '⚡',
-              actor: '🤖 相手',
+              actor: isPvp ? `👤 ${battle.players[1]?.name || '相手'}` : '🤖 相手',
               text: `${card?.name || ''} にエネルギー +${ev.amount || 1}`,
               variant: 'subtle',
               durationMs: 580,
@@ -1075,7 +1246,7 @@ export function launchBattleModal({
             <div class="bl-filters">
               <button type="button" class="bl-chip ${filterActor === 'all' ? 'active' : ''}" data-actor="all">すべて</button>
               <button type="button" class="bl-chip is-me ${filterActor === '0' ? 'active' : ''}" data-actor="0">👤 あなた (${meCount})</button>
-              <button type="button" class="bl-chip is-enemy ${filterActor === '1' ? 'active' : ''}" data-actor="1">🤖 相手 (${oppCount})</button>
+              <button type="button" class="bl-chip is-enemy ${filterActor === '1' ? 'active' : ''}" data-actor="1">${isPvp ? `👤 ${battle.players[1]?.name || '相手'}` : '🤖 相手'} (${oppCount})</button>
             </div>
             <button type="button" class="bl-sort-btn" id="blSortBtn">
               ${sortOrder === 'newest' ? '⬇ 新しい順' : '⬆ 古い順'}
@@ -1144,7 +1315,7 @@ export function launchBattleModal({
   };
 
   /** 統一カード拡大＆アクション選択シート */
-  const openActionSheet = ({ card, subtitle = '', detailsHtml = '', actions = [], hpOverride = null, maxHpOverride = null }) => {
+  const openActionSheet = ({ card, subtitle = '', detailsHtml = '', actions = [], hpOverride = null, maxHpOverride = null, isPlayerSide = true }) => {
     overlay.querySelector('.battle-action-sheet')?.remove();
     const sheet = document.createElement('div');
     sheet.className = 'battle-action-sheet';
@@ -1165,7 +1336,7 @@ export function launchBattleModal({
     stageEl.appendChild(renderCardElement(card, {
       size: 'lg',
       tilt: gameState.settings.tiltEnabled,
-      flairTier: getFlairTier(gameState, card.id),
+      flairTier: getCardFlairForSide(card.id, isPlayerSide),
       hpOverride,
       maxHpOverride
     }));
@@ -1199,6 +1370,185 @@ export function launchBattleModal({
     btnsBox.appendChild(cancelBtn);
   };
 
+  /** 共通エンジンアクション実行（ソロ・PvPホスト双方で使用） */
+  const runEngineAction = (targetState, playerIndex, action) => {
+    switch (action.type) {
+      case 'setup_place':
+        return setupPlaceBasic(targetState, action.handIndex, action.targetZone || 'active', playerIndex);
+      case 'setup_return':
+        return setupReturnToHand(targetState, action.zone, action.benchIndex || 0, playerIndex);
+      case 'setup_ready':
+        return setSetupReady(targetState, playerIndex, action.ready !== false);
+      case 'play_hand':
+        return playHandCard(targetState, playerIndex, action.handIndex, action.targetUid ?? null);
+      case 'attach_energy':
+        return attachEnergy(targetState, playerIndex, action.targetUid);
+      case 'activate_zone':
+        return activateZone(targetState, playerIndex);
+      case 'retreat':
+        return retreatActive(targetState, playerIndex, action.benchIndex);
+      case 'use_move':
+        return useMove(targetState, playerIndex, action.moveIndex, action.options || {});
+      case 'choose_active':
+        return chooseNewActive(targetState, playerIndex, action.benchIndex);
+      case 'end_turn':
+        return endTurn(targetState, playerIndex);
+      case 'surrender':
+        return forfeitBattle(targetState, playerIndex, 'surrender');
+      default:
+        return { ok: false, error: '不明なアクションです' };
+    }
+  };
+
+  const recordOwnZoneMissionIfNeeded = (viewerEvents) => {
+    if (!Array.isArray(viewerEvents)) return;
+    if (viewerEvents.some((ev) => ev.type === 'zone' && ev.player === 0)) {
+      gameState.stats.zoneUsed += 1;
+      recordMissionProgress(gameState, 'm_zone', 1);
+      saveGameState(gameState);
+    }
+  };
+
+  const playPvpStartCoinAndReveal = (nextState, nextEvents) => {
+    if (battleClosed) return;
+    setupTossing = true;
+    const isMyFirst = nextState.firstPlayer === 0;
+    playCoinTossOverlay({
+      title: '🪙 先攻・後攻コイントス',
+      subtitle: '表なら【あなたの先攻】／ 裏なら【相手の先攻】',
+      interactive: false,
+      isHeads: isMyFirst,
+      headsLabel: '☀️ 表（OMOTE）！ あなたの先攻！',
+      headsSub: '1T目は準備フェーズ（通常エネ・ビルド・攻撃不可・展開/サポートOK）',
+      tailsLabel: '🌙 裏（URA）！ 相手の先攻！',
+      tailsSub: '後攻1Tはビルド不可だが、すぐエネ付与＆攻撃できる！',
+      onComplete: () => {
+        if (battleClosed) return;
+        setupTossing = false;
+        battle = nextState;
+        render();
+        playBattleEffects(nextEvents).then(() => {
+          if (!battleClosed && battle.phase === 'ended' && !finishedHandled) {
+            handleBattleEnd();
+          }
+        });
+      }
+    });
+  };
+
+  const broadcastHostSync = (rawEvents = [], { coinStart = false, isRematch = false } = {}) => {
+    if (!isPvp || pvpRole !== 'host' || !hostMasterBattle) return;
+    pvpSyncSeq += 1;
+    const phase = hostMasterBattle.phase;
+    const hostView = createPerspectiveState(hostMasterBattle, 0);
+    const guestView = createPerspectiveState(hostMasterBattle, 1);
+    const hostEvents = remapEventsForViewer(rawEvents, 0, phase);
+    const guestEvents = remapEventsForViewer(rawEvents, 1, phase);
+
+    pvpSession.send({
+      type: isRematch ? 'pvp_rematch_start' : 'pvp_sync',
+      syncSeq: pvpSyncSeq,
+      coinStart,
+      state: guestView,
+      events: guestEvents
+    });
+
+    recordOwnZoneMissionIfNeeded(hostEvents);
+
+    if (coinStart) {
+      playPvpStartCoinAndReveal(hostView, hostEvents);
+      return;
+    }
+
+    battle = hostView;
+    render();
+    playBattleEffects(hostEvents).then(() => {
+      if (!battleClosed && battle.phase === 'ended' && !finishedHandled) {
+        handleBattleEnd();
+      }
+    });
+  };
+
+  const applyHostPvpAction = (actorIndex, action) => {
+    if (!isPvp || pvpRole !== 'host' || !hostMasterBattle || battleClosed) return;
+    const res = runEngineAction(hostMasterBattle, actorIndex, action);
+    if (!res?.ok) {
+      if (actorIndex === 0) {
+        if (res?.error) showToast(res.error);
+      } else {
+        pvpSession.send({ type: 'pvp_error', error: res?.error || 'その操作は実行できません' });
+      }
+      return;
+    }
+
+    if (action.type === 'setup_ready' && res.bothReady) {
+      const firstPlayer = Math.random() < 0.5 ? 0 : 1;
+      finishSetup(hostMasterBattle, firstPlayer);
+      const rawEvents = [...hostMasterBattle.lastEvents];
+      broadcastHostSync(rawEvents, { coinStart: true });
+      return;
+    }
+
+    const rawEvents = [...hostMasterBattle.lastEvents];
+    if (actorIndex === 0 && action.type === 'setup_place') {
+      if (action.targetZone === 'active') SFX.evolve();
+      else SFX.tap();
+    } else if (actorIndex === 0 && action.type === 'play_hand') {
+      SFX.tap();
+    }
+    broadcastHostSync(rawEvents);
+  };
+
+  /** プレイヤー自身の全操作を受け付ける統一ディスパッチャ（ソロ戦／PvP両対応） */
+  const dispatchPlayerAction = (action) => {
+    if (battleClosed || finishedHandled) return;
+    if (isPvp) {
+      if (pvpWaitingInitialSync || setupTossing) return;
+      if (pvpRole === 'host') {
+        interactionMode = null;
+        applyHostPvpAction(0, action);
+      } else {
+        if (pvpActionPending) return;
+        interactionMode = null;
+        setPvpPending(true);
+        render();
+        pvpSession.send({ type: 'pvp_action', action }).then((res) => {
+          if (!res?.ok && !battleClosed) {
+            setPvpPending(false);
+            showToast(res?.error || '通信に失敗しました');
+            render();
+          }
+        });
+      }
+      return;
+    }
+
+    // --- ソロ戦／ダンジョン戦（既存ローカル実行） ---
+    interactionMode = null;
+    const res = runEngineAction(battle, 0, action);
+    const evs = [...battle.lastEvents];
+    if (!res?.ok) {
+      if (res?.error) showToast(res.error);
+      render();
+      return;
+    }
+    if (action.type === 'setup_place') {
+      if (action.targetZone === 'active') SFX.evolve();
+      else SFX.tap();
+    } else if (action.type === 'play_hand') {
+      SFX.tap();
+    }
+    recordOwnZoneMissionIfNeeded(evs);
+    render();
+    playBattleEffects(evs).then(() => {
+      if (action.type === 'choose_active') {
+        scheduleCpuIfNeeded(isSkipMode() ? 220 : 340);
+      } else if (action.type === 'play_hand' || action.type === 'use_move' || action.type === 'activate_zone' || action.type === 'end_turn') {
+        checkBattleEndAndScheduleCpu();
+      }
+    });
+  };
+
   /** 手札カードタップ時：セットアップ時・通常ターン時ともに拡大確認→選択実行！ */
   const inspectHandCard = (handIndex) => {
     const me = battle.players[0];
@@ -1207,12 +1557,15 @@ export function launchBattleModal({
 
     // --- セットアップフェーズ（最初のベースバイタリア選択！） ---
     if (battle.phase === 'setup') {
+      const myReady = Boolean(isPvp && battle.setupReady?.[0]);
       const isBasic = card.type === 'unit' && card.stage === 'basic';
-      let subtitle = isBasic
-        ? (!me.active
-          ? '🌱 初期配置：最初のバトル場に出すベースバイタリアを選べます'
-          : '🌱 初期配置：追加でベンチに出すか、そのままバトル開始できます')
-        : '⚠ 最初に場に出せるのは「🌱 ベースバイタリア」のみです（バトル開始後に使用可能）';
+      let subtitle = myReady
+        ? '✅ 準備完了済みです（配置を変えるには下のボタンで準備解除してください）'
+        : isBasic
+          ? (!me.active
+            ? '🌱 初期配置：最初のバトル場に出すベースバイタリアを選べます'
+            : '🌱 初期配置：追加でベンチに出すか、そのままバトル開始できます')
+          : '⚠ 最初に場に出せるのは「🌱 ベースバイタリア」のみです（バトル開始後に使用可能）';
       const detailsHtml = card.type === 'unit'
         ? (card.moves || []).map((m) => `
             <div class="sheet-info-row"><span>${'⚡'.repeat(m.cost)} <strong>${m.name}</strong></span><strong style="color:#FDE047">${m.damage}</strong></div>
@@ -1221,45 +1574,29 @@ export function launchBattleModal({
         : `<div class="sheet-effect-box">${card.desc || ''}</div>`;
 
       const actions = [];
-      if (isBasic && !me.active) {
+      if (!myReady && isBasic && !me.active) {
         actions.push({
           label: '⚔️ このベースを最初のバトル場に出す！',
           className: 'btn-gold',
           onClick: () => {
-            const res = setupPlaceBasic(battle, handIndex, 'active');
-            if (res.ok) {
-              SFX.evolve();
-              const evs = [...battle.lastEvents];
-              render();
-              playBattleEffects(evs);
-            } else {
-              showToast(res.error);
-            }
+            dispatchPlayerAction({ type: 'setup_place', handIndex, targetZone: 'active' });
           }
         });
-      } else if (isBasic && me.active && me.bench.length < 3) {
+      } else if (!myReady && isBasic && me.active && me.bench.length < 3) {
         actions.push({
           label: '🌱 このベースを初期ベンチに出す',
           className: 'btn-primary',
           onClick: () => {
-            const res = setupPlaceBasic(battle, handIndex, 'bench');
-            if (res.ok) {
-              SFX.tap();
-              const evs = [...battle.lastEvents];
-              render();
-              playBattleEffects(evs);
-            } else {
-              showToast(res.error);
-            }
+            dispatchPlayerAction({ type: 'setup_place', handIndex, targetZone: 'bench' });
           }
         });
       }
-      openActionSheet({ card, subtitle, detailsHtml, actions });
+      openActionSheet({ card, subtitle, detailsHtml, actions, isPlayerSide: true });
       return;
     }
 
     // --- メインバトルフェーズ ---
-    const isMyTurn = battle.activePlayer === 0 && battle.phase === 'main';
+    const isMyTurn = battle.activePlayer === 0 && battle.phase === 'main' && !pvpActionPending;
     const check = canPlayCard(battle, 0, handIndex);
     let subtitle = '';
     let detailsHtml = '';
@@ -1278,12 +1615,7 @@ export function launchBattleModal({
           className: 'btn-primary',
           disabled: !check.ok,
           onClick: () => {
-            const res = playHandCard(battle, 0, handIndex);
-            const evs = [...battle.lastEvents];
-            if (res.ok) SFX.tap();
-            else showToast(res.error);
-            render();
-            playBattleEffects(evs).then(() => checkBattleEndAndScheduleCpu());
+            dispatchPlayerAction({ type: 'play_hand', handIndex });
           }
         });
       }
@@ -1307,11 +1639,7 @@ export function launchBattleModal({
               label: `⬆ ${loc}の《${targetCard.name}》をビルドアップ！`,
               className: 'btn-gold',
               onClick: () => {
-                const res = playHandCard(battle, 0, handIndex, t.uid);
-                const evs = [...battle.lastEvents];
-                if (!res.ok) showToast(res.error);
-                render();
-                playBattleEffects(evs).then(() => checkBattleEndAndScheduleCpu());
+                dispatchPlayerAction({ type: 'play_hand', handIndex, targetUid: t.uid });
               }
             });
           });
@@ -1340,11 +1668,7 @@ export function launchBattleModal({
                 : `⇄ 相手の《${targetCard?.name || 'ベンチ'}》(HP ${targetUnit?.hp}/${targetUnit?.maxHp}) を引きずり出す！`,
               className: 'btn-gold',
               onClick: () => {
-                const res = playHandCard(battle, 0, handIndex, t.uid);
-                const evs = [...battle.lastEvents];
-                if (!res.ok) showToast(res.error);
-                render();
-                playBattleEffects(evs).then(() => checkBattleEndAndScheduleCpu());
+                dispatchPlayerAction({ type: 'play_hand', handIndex, targetUid: t.uid });
               }
             });
           });
@@ -1356,11 +1680,7 @@ export function launchBattleModal({
             className: card.isCheatStyle ? 'btn-cheat' : 'btn-gold',
             disabled: !check.ok,
             onClick: () => {
-              const res = playHandCard(battle, 0, handIndex);
-              const evs = [...battle.lastEvents];
-              if (!res.ok) showToast(res.error);
-              render();
-              playBattleEffects(evs).then(() => checkBattleEndAndScheduleCpu());
+              dispatchPlayerAction({ type: 'play_hand', handIndex });
             }
           });
         }
@@ -1374,30 +1694,18 @@ export function launchBattleModal({
           className: 'btn-primary',
           disabled: !check.ok,
           onClick: () => {
-            const res = playHandCard(battle, 0, handIndex);
-            const evs = [...battle.lastEvents];
-            if (!res.ok) showToast(res.error);
-            render();
-            playBattleEffects(evs).then(() => checkBattleEndAndScheduleCpu());
+            dispatchPlayerAction({ type: 'play_hand', handIndex });
           }
         });
       }
     }
 
-    openActionSheet({ card, subtitle, detailsHtml, actions });
+    openActionSheet({ card, subtitle, detailsHtml, actions, isPlayerSide: true });
   };
 
   /** ベンチへのエネルギー加速ワザ実行（ベンチ2体以上なら加速先を選択！） */
   const executePlayerMove = (moveIndex, options = {}) => {
-    interactionMode = null;
-    const res = useMove(battle, 0, moveIndex, options);
-    const evs = [...battle.lastEvents];
-    if (!res.ok) {
-      showToast(res.error);
-      return;
-    }
-    render();
-    playBattleEffects(evs).then(() => checkBattleEndAndScheduleCpu());
+    dispatchPlayerAction({ type: 'use_move', moveIndex, options });
   };
 
   const openBenchEnergyPickerModal = (move, moveIndex) => {
@@ -1490,11 +1798,7 @@ export function launchBattleModal({
       SFX.tap();
       close();
       if (onlyActive && me.active && me.energyAvailable) {
-        const res = attachEnergy(battle, 0, me.active.uid);
-        const evs = [...battle.lastEvents];
-        interactionMode = null;
-        render();
-        if (res.ok) playBattleEffects(evs);
+        dispatchPlayerAction({ type: 'attach_energy', targetUid: me.active.uid });
       } else {
         interactionMode = { type: 'energy' };
         render();
@@ -1532,29 +1836,36 @@ export function launchBattleModal({
 
     // セットアップ中に配置済みたねをタップ → 選び直し可能！
     if (battle.phase === 'setup' && isPlayer) {
+      const myReady = Boolean(isPvp && battle.setupReady?.[0]);
       openActionSheet({
         card,
-        subtitle: `🌱 初期配置中（${isActive ? 'バトル場' : `ベンチ${benchIndex + 1}`}）`,
+        subtitle: myReady
+          ? `✅ 準備完了中（${isActive ? 'バトル場' : `ベンチ${benchIndex + 1}`}・解除すれば選び直し可）`
+          : `🌱 初期配置中（${isActive ? 'バトル場' : `ベンチ${benchIndex + 1}`}）`,
         detailsHtml: (card.moves || []).map((m) => `
           <div class="sheet-info-row"><span>${'⚡'.repeat(m.cost)} <strong>${m.name}</strong></span><strong style="color:#FDE047">${m.damage}</strong></div>
           <div class="sheet-info-desc">${m.desc || ''}</div>
         `).join(''),
-        actions: [
+        actions: myReady ? [] : [
           {
             label: '↩ 手札に戻して選び直す',
             className: 'btn-secondary',
             onClick: () => {
               SFX.tap();
-              setupReturnToHand(battle, isActive ? 'active' : 'bench', benchIndex);
-              render();
+              dispatchPlayerAction({
+                type: 'setup_return',
+                zone: isActive ? 'active' : 'bench',
+                benchIndex
+              });
             }
           }
-        ]
+        ],
+        isPlayerSide: true
       });
       return;
     }
 
-    const isMyTurn = battle.activePlayer === 0 && battle.phase === 'main';
+    const isMyTurn = battle.activePlayer === 0 && battle.phase === 'main' && !pvpActionPending;
     const weakEl = getWeaknessElement(card.element);
     const statuses = getUnitStatuses(unit);
     const statusLabels = statuses.map((sid) => STATUS_INFO[sid]).filter(Boolean);
@@ -1591,16 +1902,13 @@ export function launchBattleModal({
 
     const actions = [];
 
-    if (isPlayer && battle.phase === 'choose_active' && !isActive) {
+    if (isPlayer && battle.phase === 'choose_active' && battle.chooseForPlayer === 0 && !isActive && !pvpActionPending) {
       actions.push({
         label: '⚔️ このバイタリアをバトル場へ送り出す',
         className: 'btn-gold',
         onClick: () => {
           SFX.tap();
-          chooseNewActive(battle, 0, benchIndex);
-          const evs = [...battle.lastEvents];
-          render();
-          playBattleEffects(evs).then(() => scheduleCpuIfNeeded(isSkipMode() ? 220 : 340));
+          dispatchPlayerAction({ type: 'choose_active', benchIndex });
         }
       });
     } else if (isPlayer && isMyTurn) {
@@ -1609,11 +1917,7 @@ export function launchBattleModal({
           label: '⚡ このバイタリアにエネルギーを付与（+1）',
           className: 'btn-primary',
           onClick: () => {
-            const res = attachEnergy(battle, 0, unit.uid);
-            const evs = [...battle.lastEvents];
-            if (!res.ok) showToast(res.error);
-            render();
-            playBattleEffects(evs);
+            dispatchPlayerAction({ type: 'attach_energy', targetUid: unit.uid });
           }
         });
       }
@@ -1627,11 +1931,7 @@ export function launchBattleModal({
               label: `⬆ 手札の《${hCard.name}》へビルドアップ！`,
               className: 'btn-gold',
               onClick: () => {
-                const res = playHandCard(battle, 0, hIdx, unit.uid);
-                const evs = [...battle.lastEvents];
-                if (!res.ok) showToast(res.error);
-                render();
-                playBattleEffects(evs).then(() => checkBattleEndAndScheduleCpu());
+                dispatchPlayerAction({ type: 'play_hand', handIndex: hIdx, targetUid: unit.uid });
               }
             });
           }
@@ -1664,12 +1964,7 @@ export function launchBattleModal({
                 label: `⇄ 《${bCard?.name || 'ベンチ'}》(HP ${bUnit.hp}/${bUnit.maxHp}) と交代（${retChk.cost > 0 ? `⚡${retChk.cost}消費` : '無料'}）`,
                 className: 'btn-secondary',
                 onClick: () => {
-                  interactionMode = null;
-                  const res = retreatActive(battle, 0, bIdx);
-                  const evs = [...battle.lastEvents];
-                  if (!res.ok) showToast(res.error);
-                  render();
-                  if (res.ok) playBattleEffects(evs);
+                  dispatchPlayerAction({ type: 'retreat', benchIndex: bIdx });
                 }
               });
             });
@@ -1690,12 +1985,7 @@ export function launchBattleModal({
           className: retChk.ok ? 'btn-primary' : 'btn-secondary',
           disabled: !retChk.ok,
           onClick: () => {
-            interactionMode = null;
-            const res = retreatActive(battle, 0, benchIndex);
-            const evs = [...battle.lastEvents];
-            if (!res.ok) showToast(res.error);
-            render();
-            if (res.ok) playBattleEffects(evs);
+            dispatchPlayerAction({ type: 'retreat', benchIndex });
           }
         });
       }
@@ -1707,7 +1997,8 @@ export function launchBattleModal({
       detailsHtml,
       actions,
       hpOverride: unit.hp,
-      maxHpOverride: unit.maxHp
+      maxHpOverride: unit.maxHp,
+      isPlayerSide: isPlayer
     });
   };
 
@@ -1719,7 +2010,7 @@ export function launchBattleModal({
     const isPlayer = playerIndex === 0;
     const passive = isPassiveLeader(leader.id);
     const maxCost = getMaxZoneGauge(p);
-    const ready = isPlayer && canUseZone(battle, 0);
+    const ready = isPlayer && !pvpActionPending && canUseZone(battle, 0);
     const subtitle = passive
       ? `👑 ${isPlayer ? 'あなたの' : '相手の'}リーダー ｜ ⚡ 常時発動特性（ZONE溜めなし）`
       : `👑 ${isPlayer ? 'あなたの' : '相手の'}リーダー ｜ ZONE ${p.vitalGauge}/${maxCost}（ゲージ満タンで何度でも発動可・1T1回${p.zoneUseCount > 0 ? ` ／ 発動${p.zoneUseCount}回` : ''}）`;
@@ -1747,20 +2038,12 @@ export function launchBattleModal({
           className: leader.element === 'cheat' ? 'btn-cheat' : 'btn-gold',
           disabled: !ready,
           onClick: () => {
-            const res = activateZone(battle, 0);
-            const evs = [...battle.lastEvents];
-            if (res.ok) {
-              gameState.stats.zoneUsed += 1;
-              recordMissionProgress(gameState, 'm_zone', 1);
-              saveGameState(gameState);
-              render();
-              playBattleEffects(evs).then(() => checkBattleEndAndScheduleCpu());
-            }
+            dispatchPlayerAction({ type: 'activate_zone' });
           }
         });
       }
     }
-    openActionSheet({ card: leader, subtitle, detailsHtml, actions });
+    openActionSheet({ card: leader, subtitle, detailsHtml, actions, isPlayerSide: isPlayer });
   };
 
   const renderLeaderFieldSlot = (playerIndex) => {
@@ -1769,7 +2052,7 @@ export function launchBattleModal({
     const isPlayer = playerIndex === 0;
     const passive = isPassiveLeader(leader?.id);
     const maxCost = getMaxZoneGauge(p);
-    const ready = isPlayer && canUseZone(battle, 0);
+    const ready = isPlayer && !pvpActionPending && canUseZone(battle, 0);
     const wrap = document.createElement('div');
     wrap.className = `leader-zone-panel ${isPlayer ? 'is-player' : 'is-enemy'} ${passive ? 'is-passive-leader' : ''} ${ready ? 'is-zone-ready' : ''} ${p.zoneUsedThisTurn ? 'is-zone-used' : ''}`;
 
@@ -1778,7 +2061,7 @@ export function launchBattleModal({
     const cardEl = renderCardElement(leader, {
       size: 'xs',
       tilt: false,
-      flairTier: isPlayer ? getFlairTier(gameState, leader.id) : 0
+      flairTier: getCardFlairForSide(leader?.id, isPlayer)
     });
     thumbWrap.appendChild(cardEl);
     wrap.appendChild(thumbWrap);
@@ -1823,13 +2106,13 @@ export function launchBattleModal({
     const wrap = document.createElement('div');
     wrap.className = `field-unit-wrap ${isActive ? 'is-active-unit' : 'is-bench-unit'}`;
 
-    // セットアップ中：相手バトル場は裏向き伏せカードで待機！
-    if (battle.phase === 'setup' && !isPlayer && isActive && unit) {
+    // セットアップ中：相手のバトル場・ベンチ配置カードは裏向き伏せカードで待機！
+    if (battle.phase === 'setup' && !isPlayer && unit && (isActive || unit.cardId === '__facedown__')) {
       wrap.classList.add('is-facedown');
       wrap.innerHTML = `
         <div class="card-back-facedown">
           <div class="cb-emblem">V</div>
-          <div class="cb-label">READY</div>
+          <div class="cb-label">${isPvp && battle.setupReady?.[1] ? 'READY' : 'SET'}</div>
         </div>
       `;
       return wrap;
@@ -1853,8 +2136,8 @@ export function launchBattleModal({
 
     let selectable = false;
     let badge = '';
-    if (isPlayer) {
-      if (battle.phase === 'choose_active' && !isActive) {
+    if (isPlayer && !pvpActionPending) {
+      if (battle.phase === 'choose_active' && battle.chooseForPlayer === 0 && !isActive) {
         selectable = true;
         badge = 'バトル場へ';
       } else if (interactionMode?.type === 'energy') {
@@ -1870,7 +2153,7 @@ export function launchBattleModal({
     const cardEl = renderCardElement(card, {
       size: 'sm',
       tilt: false,
-      flairTier: isPlayer ? getFlairTier(gameState, card.id) : 0,
+      flairTier: getCardFlairForSide(card?.id, isPlayer),
       hpOverride: unit.hp,
       maxHpOverride: unit.maxHp
     });
@@ -1894,22 +2177,12 @@ export function launchBattleModal({
 
     wrap.addEventListener('click', () => {
       SFX.tap();
-      if (!autoMode && isPlayer && interactionMode?.type === 'energy') {
-        const res = attachEnergy(battle, 0, unit.uid);
-        const evs = [...battle.lastEvents];
-        interactionMode = null;
-        if (!res.ok) showToast(res.error);
-        render();
-        playBattleEffects(evs);
+      if (!autoMode && !pvpActionPending && isPlayer && interactionMode?.type === 'energy') {
+        dispatchPlayerAction({ type: 'attach_energy', targetUid: unit.uid });
         return;
       }
-      if (!autoMode && isPlayer && interactionMode?.type === 'retreat' && !isActive) {
-        const res = retreatActive(battle, 0, slotIndex);
-        const evs = [...battle.lastEvents];
-        interactionMode = null;
-        if (!res.ok) showToast(res.error);
-        render();
-        if (res.ok) playBattleEffects(evs);
+      if (!autoMode && !pvpActionPending && isPlayer && interactionMode?.type === 'retreat' && !isActive) {
+        dispatchPlayerAction({ type: 'retreat', benchIndex: slotIndex });
         return;
       }
       inspectFieldUnit(unit, isPlayer, isActive, slotIndex);
@@ -1925,8 +2198,11 @@ export function launchBattleModal({
     const myLeaderPassive = isPassiveLeader(me);
     const myLeaderMaxZone = getMaxZoneGauge(me);
     const isSetup = battle.phase === 'setup';
-    const isMyTurn = battle.activePlayer === 0 && battle.phase === 'main';
-    const zoneReady = canUseZone(battle, 0);
+    const mySetupReady = Boolean(isPvp && battle.setupReady?.[0]);
+    const oppSetupReady = Boolean(isPvp && battle.setupReady?.[1]);
+    const lockedUi = autoMode || pvpActionPending || pvpWaitingInitialSync;
+    const isMyTurn = battle.activePlayer === 0 && battle.phase === 'main' && !lockedUi;
+    const zoneReady = !lockedUi && canUseZone(battle, 0);
     const activeCard = me.active ? getCardById(me.active.cardId) : null;
     const retCheck = canRetreatActive(battle, 0);
     const activeRetCost = me.active
@@ -1940,36 +2216,63 @@ export function launchBattleModal({
     const lastLog = battle.log[0]?.text || '';
 
     let modeBanner = '';
-    if (autoMode && battle.phase !== 'ended') {
+    if (isPvp && pvpWaitingInitialSync) {
+      modeBanner = '📡 ホストと同期中… 初期手札を受信しています';
+    } else if (isPvp && pvpConnectionStatus === 'reconnecting') {
+      modeBanner = '📡 Wi-Fi再接続中… そのまま少しお待ちください';
+    } else if (autoMode && battle.phase !== 'ended') {
       modeBanner = '🤖 オート対戦実行中…（右上の「🤖オートON」でいつでも手動に戻せます）';
     } else if (isSetup) {
-      modeBanner = !me.active
-        ? '🌱 バトル準備：手札の「ベースバイタリア」をタップして最初のバトル場に出してください！'
-        : '✅ バトル場セット完了！追加でベンチに置くか「⚔️ バトル開始！」を押してください！';
+      if (isPvp) {
+        if (mySetupReady) {
+          modeBanner = `⏳ 準備完了！${opp.name}の配置完了を待っています…`;
+        } else if (!me.active) {
+          modeBanner = oppSetupReady
+            ? `✅ ${opp.name}は準備完了！手札の「ベース」をバトル場に出してください！`
+            : '🌱 バトル準備：手札の「ベースバイタリア」をタップして最初のバトル場に出してください！';
+        } else {
+          modeBanner = oppSetupReady
+            ? `✅ ${opp.name}は準備完了！「⚔️ 準備完了！」を押すとコイントスで開戦します！`
+            : '✅ バトル場セット完了！ベンチに置くか「⚔️ 準備完了！」を押してください！';
+        }
+      } else {
+        modeBanner = !me.active
+          ? '🌱 バトル準備：手札の「ベースバイタリア」をタップして最初のバトル場に出してください！'
+          : '✅ バトル場セット完了！追加でベンチに置くか「⚔️ バトル開始！」を押してください！';
+      }
     } else if (battle.phase === 'choose_active') {
-      modeBanner = '⚠ バトル場に出すベンチをタップして確認・選出してください！';
+      modeBanner = battle.chooseForPlayer === 0
+        ? '⚠ バトル場に出すベンチをタップして確認・選出してください！'
+        : `⏳ ${opp.name}がバトル場に出すバイタリアを選んでいます…`;
     } else if (interactionMode?.type === 'energy') {
       modeBanner = '⚡ エネルギーを付与する自分のバイタリアをタップ！';
     } else if (interactionMode?.type === 'retreat') {
       modeBanner = '⇄ バトル場と交代するベンチをタップ！';
+    } else if (isPvp && battle.phase === 'main' && battle.activePlayer === 1) {
+      modeBanner = `⏳ ${opp.name}のターンです…`;
     }
 
     shellMount.innerHTML = `
       <div class="battle-shell">
         <div class="battle-topbar enemy-bar">
           <div class="player-top-info">
-            <div class="player-label" title="${opp.name}">${opp.name}</div>
+            <div class="player-label" title="${opp.name}">${isPvp ? `📡 ${opp.name}` : opp.name}</div>
             ${renderLeaderHpMeter(opp, true)}
           </div>
-          <div class="turn-pill">${isSetup ? 'SETUP' : `TURN ${battle.turn}`}</div>
+          <div class="turn-pill ${isPvp ? 'is-pvp-pill' : ''}">
+            ${isPvp ? `<span class="turn-room-tag">#${pvpSession.code}</span>` : ''}
+            <span>${isSetup ? 'SETUP' : `TURN ${battle.turn}`}</span>
+          </div>
           <div class="topbar-right-btns">
             <button class="btn-ghost-sm btn-log-open" id="battleLogBtn" title="行動記録を確認">📜<span class="btn-txt-sm-hide">記録</span></button>
             <button class="btn-ghost-sm btn-skip-fx ${isSkipMode() ? 'is-active' : ''}" id="battleSkipFxBtn" title="演出速度切替（🎬通常 ／ ⏩高速スキップ）">
               ${isSkipMode() ? '⏩高速' : '🎬通常'}
             </button>
-            <button class="btn-ghost-sm btn-auto-toggle ${autoMode ? 'is-active' : ''}" id="battleAutoBtn" title="オート対戦ON/OFF">
-              ${autoMode ? '🤖ON' : '🤖<span class="btn-txt-sm-hide">オート</span>'}
-            </button>
+            ${!isPvp ? `
+              <button class="btn-ghost-sm btn-auto-toggle ${autoMode ? 'is-active' : ''}" id="battleAutoBtn" title="オート対戦ON/OFF">
+                ${autoMode ? '🤖ON' : '🤖<span class="btn-txt-sm-hide">オート</span>'}
+              </button>
+            ` : ''}
             <button class="btn-ghost-sm btn-type-mini" id="battleTypeChartBtn" title="属性相性一覧">🔥<span class="btn-txt-sm-hide">相性</span></button>
             <button class="btn-ghost-sm" id="battleSurrenderBtn">降参</button>
           </div>
@@ -2005,24 +2308,32 @@ export function launchBattleModal({
 
         ${isSetup ? `
           <div class="setup-start-bar">
-            <button class="btn-gold setup-start-btn" id="btnFinishSetup" ${!me.active || autoMode ? 'disabled' : ''}>
-              ${autoMode
-                ? '🤖 オート配置＆開始中…'
-                : me.active ? '⚔️ この布陣でバトル開始！' : '🌱 先に手札からベースを1体選んでください'}
+            <button class="${mySetupReady ? 'btn-secondary' : 'btn-gold'} setup-start-btn" id="btnFinishSetup" ${!me.active || lockedUi ? 'disabled' : ''}>
+              ${pvpWaitingInitialSync
+                ? '📡 ホストから手札を受信中…'
+                : autoMode
+                  ? '🤖 オート配置＆開始中…'
+                  : isPvp
+                    ? (mySetupReady
+                      ? '⏳ 相手の準備完了を待っています…（タップで解除）'
+                      : me.active
+                        ? (oppSetupReady ? '⚔️ 準備完了！いますぐバトル開始！' : '⚔️ 準備完了！（相手を待つ）')
+                        : '🌱 先に手札からベースを1体選んでください')
+                    : (me.active ? '⚔️ この布陣でバトル開始！' : '🌱 先に手札からベースを1体選んでください')}
             </button>
           </div>
         ` : `
           <div class="battle-controls">
-            <button class="ctrl-btn ctrl-energy ${!autoMode && isMyTurn && me.energyAvailable ? 'is-ready' : ''}" id="btnEnergy" ${autoMode || !isMyTurn || !me.energyAvailable ? 'disabled' : ''}>
+            <button class="ctrl-btn ctrl-energy ${isMyTurn && me.energyAvailable ? 'is-ready' : ''}" id="btnEnergy" ${!isMyTurn || !me.energyAvailable ? 'disabled' : ''}>
               ${isMyTurn && battle.turn === 1 && !me.energyAvailable ? '⚡ 1T不可' : '⚡ エネ+1'}
             </button>
-            <button class="ctrl-btn ctrl-zone ${!autoMode && zoneReady ? 'is-ready' : ''} ${myLeaderPassive ? 'is-passive-ctrl' : ''}" id="btnZone" ${autoMode || !zoneReady ? 'disabled' : ''}>
+            <button class="ctrl-btn ctrl-zone ${zoneReady ? 'is-ready' : ''} ${myLeaderPassive ? 'is-passive-ctrl' : ''}" id="btnZone" ${!zoneReady ? 'disabled' : ''}>
               ${myLeaderPassive ? '⚡ 常時発動中' : `🌟 ZONE (${me.vitalGauge}/${myLeaderMaxZone})`}
             </button>
-            <button class="ctrl-btn ctrl-retreat ${!autoMode && retCheck.ok ? 'is-ready' : ''} ${retCheck.isFullLocked ? 'is-locked-status' : ''}" id="btnRetreat" ${autoMode || !isMyTurn || !me.active || me.bench.length === 0 ? 'disabled' : ''}>
+            <button class="ctrl-btn ctrl-retreat ${isMyTurn && retCheck.ok ? 'is-ready' : ''} ${retCheck.isFullLocked ? 'is-locked-status' : ''}" id="btnRetreat" ${!isMyTurn || !me.active || me.bench.length === 0 ? 'disabled' : ''}>
               ${retreatBtnLabel}
             </button>
-            <button class="ctrl-btn ctrl-end" id="btnEndTurn" ${autoMode || !isMyTurn ? 'disabled' : ''}>
+            <button class="ctrl-btn ctrl-end" id="btnEndTurn" ${!isMyTurn ? 'disabled' : ''}>
               ターン終了
             </button>
           </div>
@@ -2059,16 +2370,22 @@ export function launchBattleModal({
     if (isSetup) {
       movesPanel.innerHTML = `
         <div class="setup-guide-box">
-          <strong>🌱 初期セットアップ</strong>
-          <p>${!me.active
-            ? '手札の光っている「🌱 ベース」をタップして最初のバトル場に出しましょう！'
-            : 'バトル場セット完了！さらにベンチへベースを置くか「バトル開始！」を押してください（バトル場タップで選び直し可）。'}</p>
+          <strong>${isPvp ? `📡 Wi-Fi対戦セットアップ（#${pvpSession.code}）` : '🌱 初期セットアップ'}</strong>
+          <p>${pvpWaitingInitialSync
+            ? 'ホストから初期手札を受信しています…'
+            : mySetupReady
+              ? `あなたの配置は完了！${opp.name}が準備完了すると自動でコイントスが始まります。`
+              : !me.active
+                ? '手札の光っている「🌱 ベース」をタップして最初のバトル場に出しましょう！'
+                : isPvp
+                  ? `バトル場セット完了！さらにベンチへ置くか「準備完了！」を押してください。${oppSetupReady ? `（${opp.name}は準備OK！）` : ''}`
+                  : 'バトル場セット完了！さらにベンチへベースを置くか「バトル開始！」を押してください（バトル場タップで選び直し可）。'}</p>
         </div>
       `;
     } else if (activeCard && activeCard.type === 'unit') {
       const oppActiveCard = opp.active ? getCardById(opp.active.cardId) : null;
       const isWeakTarget = Boolean(oppActiveCard && isWeakAgainst(oppActiveCard.element, activeCard.element));
-      movesPanel.innerHTML = `<div class="moves-panel-head">${isMyTurn ? (isWeakTarget ? '🔥 弱点チャンス (+20)！' : 'ワザで攻撃') : '相手の番…'}</div>`;
+      movesPanel.innerHTML = `<div class="moves-panel-head">${isMyTurn ? (isWeakTarget ? '🔥 弱点チャンス (+20)！' : 'ワザで攻撃') : `${isPvp ? `${opp.name}の番…` : '相手の番…'}`}</div>`;
       (activeCard.moves || []).forEach((m, idx) => {
         const chk = canUseMove(battle, 0, idx);
         const est = estimateMoveDamage(battle, 0, m);
@@ -2080,8 +2397,8 @@ export function launchBattleModal({
           ? `<span class="mab-cost is-discounted">${effCost === 0 ? '⚡0' : '⚡'.repeat(effCost)}<small> (-${m.cost - effCost})</small></span>`
           : `<span class="mab-cost">${effCost === 0 ? '⚡0' : '⚡'.repeat(effCost)}</span>`;
         const btn = document.createElement('button');
-        btn.className = `move-action-btn ${!autoMode && chk.ok ? 'is-usable' : ''} ${hasBoost ? 'is-weak-boost' : ''}`;
-        btn.disabled = autoMode || !chk.ok;
+        btn.className = `move-action-btn ${!lockedUi && chk.ok ? 'is-usable' : ''} ${hasBoost ? 'is-weak-boost' : ''}`;
+        btn.disabled = lockedUi || !chk.ok;
         btn.innerHTML = `
           <div class="mab-top">
             <span>${costHtml}${m.gaugeCost ? ` 😈-${m.gaugeCost}` : ''}</span>
@@ -2111,9 +2428,10 @@ export function launchBattleModal({
     const handRow = shellMount.querySelector('#playerHandRow');
     me.hand.forEach((cid, idx) => {
       const card = getCardById(cid);
+      if (!card) return;
       const isPlayable = isSetup
-        ? (card.type === 'unit' && card.stage === 'basic' && (!me.active || me.bench.length < 3))
-        : canPlayCard(battle, 0, idx).ok;
+        ? (!mySetupReady && card.type === 'unit' && card.stage === 'basic' && (!me.active || me.bench.length < 3))
+        : (!lockedUi && canPlayCard(battle, 0, idx).ok);
 
       const item = document.createElement('div');
       item.className = `hand-card-item ${isPlayable ? 'is-playable' : ''}`;
@@ -2132,7 +2450,12 @@ export function launchBattleModal({
     });
 
     shellMount.querySelector('#btnFinishSetup')?.addEventListener('click', () => {
-      if (autoMode) return;
+      if (lockedUi) return;
+      if (isPvp) {
+        SFX.tap();
+        dispatchPlayerAction({ type: 'setup_ready', ready: !mySetupReady });
+        return;
+      }
       startSetupCoinToss(false);
     });
 
@@ -2142,6 +2465,7 @@ export function launchBattleModal({
     });
 
     shellMount.querySelector('#battleAutoBtn')?.addEventListener('click', () => {
+      if (isPvp) return;
       SFX.tap();
       autoMode = !autoMode;
       interactionMode = null;
@@ -2165,13 +2489,10 @@ export function launchBattleModal({
     });
 
     shellMount.querySelector('#btnEnergy')?.addEventListener('click', () => {
-      if (autoMode) return;
+      if (lockedUi) return;
       SFX.tap();
       if (me.bench.length === 0 && me.active) {
-        const res = attachEnergy(battle, 0, me.active.uid);
-        const evs = [...battle.lastEvents];
-        render();
-        if (res.ok) playBattleEffects(evs);
+        dispatchPlayerAction({ type: 'attach_energy', targetUid: me.active.uid });
       } else {
         interactionMode = { type: 'energy' };
         render();
@@ -2179,13 +2500,13 @@ export function launchBattleModal({
     });
 
     shellMount.querySelector('#btnZone')?.addEventListener('click', () => {
-      if (autoMode) return;
+      if (lockedUi) return;
       SFX.tap();
       inspectLeaderCard(0);
     });
 
     shellMount.querySelector('#btnRetreat')?.addEventListener('click', () => {
-      if (autoMode) return;
+      if (lockedUi) return;
       SFX.tap();
       const chk = canRetreatActive(battle, 0);
       if (!chk.ok) {
@@ -2197,14 +2518,10 @@ export function launchBattleModal({
     });
 
     shellMount.querySelector('#btnEndTurn')?.addEventListener('click', () => {
-      if (autoMode || finishedHandled) return;
+      if (lockedUi || finishedHandled) return;
       SFX.tap();
       const performEndTurn = () => {
-        interactionMode = null;
-        endTurn(battle, 0);
-        const evs = [...battle.lastEvents];
-        render();
-        playBattleEffects(evs).then(() => checkBattleEndAndScheduleCpu());
+        dispatchPlayerAction({ type: 'end_turn' });
       };
       const hasFieldUnit = Boolean(me.active || me.bench.length > 0);
       if (battle.phase === 'main' && battle.activePlayer === 0 && me.energyAvailable && hasFieldUnit) {
@@ -2232,6 +2549,12 @@ export function launchBattleModal({
 
     shellMount.querySelector('#battleSurrenderBtn')?.addEventListener('click', () => {
       if (finishedHandled) return;
+      if (isPvp) {
+        SFX.tap();
+        if (!confirm('このWi-Fi対戦を降参しますか？')) return;
+        dispatchPlayerAction({ type: 'surrender' });
+        return;
+      }
       battleClosed = true;
       autoMode = false;
       clearAllTimers();
@@ -2363,7 +2686,7 @@ export function launchBattleModal({
   };
 
   const scheduleNextActor = (delayMs = 420) => {
-    if (battleClosed) return;
+    if (battleClosed || isPvp) return;
     if (battle.phase === 'ended') {
       if (!finishedHandled) handleBattleEnd();
       return;
@@ -2416,9 +2739,80 @@ export function launchBattleModal({
     scheduleNextActor(delayMs);
   };
 
+  const updatePvpRematchBtnUi = () => {
+    const btn = overlay.querySelector('#resultRematchBtn');
+    if (!btn || !isPvp) return;
+    if (peerDisconnected) {
+      btn.disabled = true;
+      btn.textContent = '相手が退室しました';
+      btn.className = 'btn-secondary';
+    } else if (myRematchRequested) {
+      btn.disabled = true;
+      btn.textContent = '⏳ 相手の再戦承諾を待っています…';
+      btn.className = 'btn-secondary';
+    } else if (peerRematchRequested) {
+      btn.disabled = false;
+      btn.textContent = '🔥 相手が再戦希望！タップで再戦開始！';
+      btn.className = 'btn-gold';
+    } else {
+      btn.disabled = false;
+      btn.textContent = '⚔️ もう一戦（再戦リクエスト）';
+      btn.className = 'btn-gold';
+    }
+  };
+
+  const resetForPvpRematch = (nextPerspectiveState) => {
+    overlay.querySelector('.battle-result-modal')?.remove();
+    overlay.querySelector('.battle-action-sheet')?.remove();
+    overlay.querySelector('.energy-remind-modal')?.remove();
+    clearAllTimers();
+    finishedHandled = false;
+    setupTossing = false;
+    interactionMode = null;
+    myRematchRequested = false;
+    peerRematchRequested = false;
+    pvpWaitingInitialSync = false;
+    setPvpPending(false);
+    battle = nextPerspectiveState;
+    render();
+    showToast('⚔️ 再戦スタート！最初のベースバイタリアを配置してください！');
+  };
+
+  const startPvpRematchOnHost = () => {
+    if (!isPvp || pvpRole !== 'host' || peerDisconnected) return;
+    const hostProf = pvpSession.selfProfile;
+    const guestProf = pvpSession.peerProfile;
+    hostMasterBattle = createBattle(
+      {
+        name: hostProf?.name || gameState.playerName || 'ホスト',
+        leaderId: hostProf?.leaderId || playerDeck.leaderId,
+        deck: hostProf?.deck || playerDeck.cards
+      },
+      {
+        name: guestProf?.name || 'ゲスト',
+        leaderId: guestProf?.leaderId || playerDeck.leaderId,
+        deck: guestProf?.deck || playerDeck.cards
+      },
+      0,
+      { mode: 'pvp' }
+    );
+    pvpSyncSeq += 1;
+    const hostView = createPerspectiveState(hostMasterBattle, 0);
+    const guestView = createPerspectiveState(hostMasterBattle, 1);
+    pvpSession.send({
+      type: 'pvp_rematch_start',
+      syncSeq: pvpSyncSeq,
+      state: guestView,
+      events: []
+    });
+    resetForPvpRematch(hostView);
+  };
+
   const handleBattleEnd = () => {
     finishedHandled = true;
     autoMode = false;
+    myRematchRequested = false;
+    peerRematchRequested = false;
     clearAllTimers();
     const won = battle.winner === 0;
     gameState.stats.battlesPlayed += 1;
@@ -2430,53 +2824,59 @@ export function launchBattleModal({
       SFX.victory();
       gameState.stats.battlesWon += 1;
       recordMissionProgress(gameState, 'm_battle', 1);
-      earnedVp = stage.rewardVp || 80;
-      if (!isDungeon && !gameState.clearedStages.includes(stage.id)) {
+      earnedVp = isPvp ? 80 : (stage?.rewardVp || 80);
+      if (!isPvp && !isDungeon && stage?.id && !gameState.clearedStages.includes(stage.id)) {
         gameState.clearedStages.push(stage.id);
         firstClearBonus = stage.firstClearBonusVp || 0;
       }
-      if (!isDungeon && stage.subClearId && !gameState.clearedStages.includes(stage.subClearId)) {
+      if (!isPvp && !isDungeon && stage?.subClearId && !gameState.clearedStages.includes(stage.subClearId)) {
         gameState.clearedStages.push(stage.subClearId);
         firstMaouElementClear = true;
       }
       gameState.vitalPoints += earnedVp + firstClearBonus;
     } else {
       SFX.defeat();
-      earnedVp = 25;
+      earnedVp = isPvp ? 30 : 25;
       gameState.vitalPoints += earnedVp;
     }
     saveGameState(gameState);
 
     resultTimer = setTimeout(() => {
       resultTimer = null;
-      const maouElMeta = stage.maouElement ? ELEMENTS[stage.maouElement] : null;
-      const rematchLabel = stage.maouSelection === 'random'
-        ? '🎲 次のランダム魔王と対戦'
-        : '⚔️ もう一戦（再戦）';
+      if (battleClosed) return;
+      const maouElMeta = !isPvp && stage?.maouElement ? ELEMENTS[stage.maouElement] : null;
+      const rematchLabel = isPvp
+        ? '⚔️ もう一戦（再戦リクエスト）'
+        : (stage?.maouSelection === 'random'
+          ? '🎲 次のランダム魔王と対戦'
+          : '⚔️ もう一戦（再戦）');
       const modal = document.createElement('div');
       modal.className = 'battle-result-modal';
       modal.innerHTML = `
         <div class="result-card ${won ? 'is-win' : 'is-lose'}">
+          ${isPvp ? `<div class="pvp-result-room-tag">📡 Wi-Fi対戦 #${pvpSession.code}</div>` : ''}
           <div class="result-banner">${won ? '🏆 VICTORY!' : '💥 DEFEAT'}</div>
           <div class="result-reason">${battle.winReason}</div>
           <div class="result-hp-summary">
             <span>あなた👑 残HP <strong>${battle.players[0].leaderHp}/${battle.players[0].maxLeaderHp}</strong></span>
-            <span>相手👑 残HP <strong>${battle.players[1].leaderHp}/${battle.players[1].maxLeaderHp}</strong></span>
+            <span>${isPvp ? battle.players[1].name : '相手'}👑 残HP <strong>${battle.players[1].leaderHp}/${battle.players[1].maxLeaderHp}</strong></span>
           </div>
           <div class="result-rewards">
             <div class="reward-chip">⚡ 獲得：+${earnedVp} VP</div>
             ${firstClearBonus > 0 ? `<div class="reward-chip is-gold">🎁 初回クリア：+${firstClearBonus} VP</div>` : ''}
             ${firstMaouElementClear && maouElMeta ? `<div class="reward-chip is-gold">🏆 魔王級（${maouElMeta.icon}${maouElMeta.name}）初制覇！</div>` : ''}
           </div>
-          ${isDungeon && won ? `<div class="dungeon-next-box" id="dungeonBuffBox"></div>` : ''}
+          ${!isPvp && isDungeon && won ? `<div class="dungeon-next-box" id="dungeonBuffBox"></div>` : ''}
           <div class="result-actions">
             <button class="btn-secondary" id="resultLogBtn">📜 行動記録を振り返る</button>
             ${!isDungeon ? `<button class="btn-gold" id="resultRematchBtn">${rematchLabel}</button>` : ''}
-            <button class="btn-primary" id="resultCloseBtn">${isDungeon && won ? '強化を選んで次の階へ' : 'ホームへ戻る'}</button>
+            <button class="btn-primary" id="resultCloseBtn">${!isPvp && isDungeon && won ? '強化を選んで次の階へ' : 'ホームへ戻る'}</button>
           </div>
         </div>
       `;
       overlay.appendChild(modal);
+
+      if (isPvp) updatePvpRematchBtnUi();
 
       modal.querySelector('#resultLogBtn')?.addEventListener('click', () => {
         SFX.tap();
@@ -2485,12 +2885,24 @@ export function launchBattleModal({
 
       modal.querySelector('#resultRematchBtn')?.addEventListener('click', () => {
         SFX.tap();
+        if (isPvp) {
+          if (peerDisconnected || myRematchRequested) return;
+          myRematchRequested = true;
+          updatePvpRematchBtnUi();
+          pvpSession.send({ type: 'pvp_rematch_request' });
+          if (pvpRole === 'host' && peerRematchRequested) {
+            startPvpRematchOnHost();
+          } else {
+            showToast('⚔️ 再戦リクエストを送信しました！相手の承諾を待っています…');
+          }
+          return;
+        }
         battleClosed = true;
         overlay.remove();
         onFinish?.({ won, earnedVp, rematch: true });
       });
 
-      if (isDungeon && won) {
+      if (!isPvp && isDungeon && won) {
         const buffBox = modal.querySelector('#dungeonBuffBox');
         const closeBtn = modal.querySelector('#resultCloseBtn');
         closeBtn.style.display = 'none';
@@ -2511,7 +2923,13 @@ export function launchBattleModal({
         });
       } else {
         modal.querySelector('#resultCloseBtn').addEventListener('click', () => {
+          SFX.tap();
           battleClosed = true;
+          clearAllTimers();
+          if (isPvp) {
+            detachPvpListeners();
+            pvpSession.leave('finished');
+          }
           overlay.remove();
           onFinish?.({ won, earnedVp });
         });
@@ -2519,5 +2937,109 @@ export function launchBattleModal({
     }, 240);
   };
 
-  render();
+  if (isPvp) {
+    pvpUnsubscribers.push(
+      pvpSession.onStatusChange((st) => {
+        pvpConnectionStatus = st;
+        if (!battleClosed) render();
+      })
+    );
+
+    pvpUnsubscribers.push(
+      pvpSession.onMessage((msg) => {
+        if (battleClosed || !msg || typeof msg !== 'object') return;
+
+        if (pvpRole === 'host') {
+          if (msg.type === 'pvp_hello') {
+            if (hostMasterBattle) {
+              pvpSyncSeq += 1;
+              pvpSession.send({
+                type: 'pvp_sync',
+                syncSeq: pvpSyncSeq,
+                state: createPerspectiveState(hostMasterBattle, 1),
+                events: []
+              });
+            }
+          } else if (msg.type === 'pvp_action') {
+            applyHostPvpAction(1, msg.action || {});
+          } else if (msg.type === 'pvp_rematch_request') {
+            peerRematchRequested = true;
+            updatePvpRematchBtnUi();
+            if (myRematchRequested && finishedHandled) {
+              startPvpRematchOnHost();
+            } else {
+              showToast('🔥 相手がもう一戦（再戦）を希望しています！');
+            }
+          }
+        } else {
+          // guest
+          if (msg.type === 'pvp_sync') {
+            if ((msg.syncSeq || 0) <= lastAppliedSyncSeq) return;
+            lastAppliedSyncSeq = msg.syncSeq;
+            pvpWaitingInitialSync = false;
+            setPvpPending(false);
+            const evs = Array.isArray(msg.events) ? msg.events : [];
+            recordOwnZoneMissionIfNeeded(evs);
+            if (msg.coinStart) {
+              playPvpStartCoinAndReveal(msg.state, evs);
+              return;
+            }
+            battle = msg.state;
+            render();
+            playBattleEffects(evs).then(() => {
+              if (!battleClosed && battle.phase === 'ended' && !finishedHandled) {
+                handleBattleEnd();
+              }
+            });
+          } else if (msg.type === 'pvp_rematch_start') {
+            if ((msg.syncSeq || 0) <= lastAppliedSyncSeq) return;
+            lastAppliedSyncSeq = msg.syncSeq;
+            resetForPvpRematch(msg.state);
+          } else if (msg.type === 'pvp_error') {
+            setPvpPending(false);
+            showToast(msg.error || '操作できませんでした');
+            render();
+          } else if (msg.type === 'pvp_rematch_request') {
+            peerRematchRequested = true;
+            updatePvpRematchBtnUi();
+            showToast('🔥 相手がもう一戦（再戦）を希望しています！');
+          }
+        }
+      })
+    );
+
+    pvpUnsubscribers.push(
+      pvpSession.onPeerLeft(() => {
+        if (battleClosed) return;
+        peerDisconnected = true;
+        if (finishedHandled) {
+          updatePvpRematchBtnUi();
+          showToast('📡 対戦相手がルームから退室しました');
+          return;
+        }
+        if (pvpRole === 'host' && hostMasterBattle) {
+          forfeitBattle(hostMasterBattle, 1, 'disconnect');
+          battle = createPerspectiveState(hostMasterBattle, 0);
+        } else {
+          pvpWaitingInitialSync = false;
+          setPvpPending(false);
+          battle.phase = 'ended';
+          battle.winner = 0;
+          battle.winReasonCode = 'disconnect';
+          battle.winReason = '相手との通信が切れたため勝利！';
+        }
+        render();
+        handleBattleEnd();
+      })
+    );
+
+    render();
+    if (pvpRole === 'host') {
+      broadcastHostSync([]);
+    } else {
+      pvpSession.send({ type: 'pvp_hello' });
+    }
+  } else {
+    render();
+  }
 }
