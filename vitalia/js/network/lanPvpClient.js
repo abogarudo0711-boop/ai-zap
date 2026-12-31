@@ -3,7 +3,7 @@
  * 同一Wi-Fi（start_local.py）リアルタイムPvP通信クライアント（SSE + POST）
  * 将来 Cloudflare / Firebase / Supabase へ移行する際も、この層を差し替えるだけでバトル画面はそのまま動作する設計。
  */
-import { getFlairTier } from '../storage/gameStorage.js?v=77';
+import { getFlairTier } from '../storage/gameStorage.js?v=78';
 
 /** デッキ＆リーダーに含まれるカードの加工ランク（0〜2）を相手表示用に抽出 */
 export function extractDeckFlairs(gameState, deck) {

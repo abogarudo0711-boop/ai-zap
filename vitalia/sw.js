@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vitalia-tcg-v77';
+const CACHE_NAME = 'vitalia-tcg-v78';
 const ASSETS = [
   './',
   './index.html',

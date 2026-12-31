@@ -8,7 +8,7 @@
  * - 📜 構造化行動記録（最大200件）：自分／相手／ターン／種別タグ付きで全履歴をいつでも振り返り可能
  * - 複数状態異常（statuses配列）・コーチラグ固有😴眠気脱力ガード(-30)・✨無痛状態・🛡反動無効・2T技エネ割引
  */
-import { STATUS_INFO, WEAKNESS_BONUS, getCardById, isWeakAgainst } from '../data/cards.js?v=77';
+import { STATUS_INFO, WEAKNESS_BONUS, getCardById, isWeakAgainst } from '../data/cards.js?v=78';
 
 let uidSeq = 1;
 let logSeq = 1;
@@ -1368,11 +1368,6 @@ export function useMove(state, playerIndex, moveIndex, options = {}) {
       addLog(state, `　→ 反動で自分に${move.selfDamage}ダメージ！`, playerIndex, 'attack');
       pushEvent(state, 'damage', { player: playerIndex, uid: p.active.uid, amount: move.selfDamage, isSelf: true });
     }
-  }
-
-  if (!move.gaugeCost) {
-    const maxZone = getMaxZoneGauge(p);
-    p.vitalGauge = Math.min(maxZone, p.vitalGauge + 1);
   }
 
   checkKnockouts(state);

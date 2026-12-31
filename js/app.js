@@ -1596,7 +1596,7 @@ function openVitaliaApp() {
   const iframe = document.getElementById('vitalia-iframe');
   if (!overlay || !iframe) return;
   if (!iframe.dataset.loaded) {
-    iframe.src = './vitalia/index.html?embed=aizap&v=77';
+    iframe.src = './vitalia/index.html?embed=aizap&v=78';
     iframe.dataset.loaded = '1';
   }
   overlay.classList.remove('hidden');

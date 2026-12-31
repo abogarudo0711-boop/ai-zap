@@ -2,8 +2,8 @@
  * app.js
  * VITALIA — Vital Card Arena メインコントローラー
  */
-import { CARDS, ELEMENTS, PACKS, PACK_RATES, RARITIES, getCardById, validateDeckCards } from '../data/cards.js?v=77';
-import { DUNGEON_BUFFS, MAOU_DECKS, SOLO_STAGES, getDungeonEncounter, resolveMaouStage } from '../data/stages.js?v=77';
+import { CARDS, ELEMENTS, PACKS, PACK_RATES, RARITIES, getCardById, validateDeckCards } from '../data/cards.js?v=78';
+import { DUNGEON_BUFFS, MAOU_DECKS, SOLO_STAGES, getDungeonEncounter, resolveMaouStage } from '../data/stages.js?v=78';
 import {
   createDefaultState,
   ensureDeckSlots,
@@ -13,7 +13,7 @@ import {
   loadGameState,
   saveGameState,
   setActiveDeckId
-} from '../storage/gameStorage.js?v=77';
+} from '../storage/gameStorage.js?v=78';
 import {
   AIZAP_SYNC_ENABLED,
   MAX_FREE_PACKS,
@@ -21,13 +21,13 @@ import {
   formatRemainingTime,
   refreshFreePacks,
   syncAiZapRewards
-} from '../storage/vitalBridge.js?v=77';
-import { launchBattleModal } from './battleView.js?v=77';
-import { openCardDetailModal, renderCollectionTab, renderDeckTab } from './collectionView.js?v=77';
-import { startPackOpeningOverlay } from './packOpening.js?v=77';
-import { openLanPvpLobbyModal } from './pvpLobbyModal.js?v=77';
+} from '../storage/vitalBridge.js?v=78';
+import { launchBattleModal } from './battleView.js?v=78';
+import { openCardDetailModal, renderCollectionTab, renderDeckTab } from './collectionView.js?v=78';
+import { startPackOpeningOverlay } from './packOpening.js?v=78';
+import { openLanPvpLobbyModal } from './pvpLobbyModal.js?v=78';
 import { SFX, setSoundEnabled } from './sound.js';
-import { buildTypeMiniStripHtml, openTypeChartModal } from './typeChartModal.js?v=77';
+import { buildTypeMiniStripHtml, openTypeChartModal } from './typeChartModal.js?v=78';
 
 let state = loadGameState();
 let currentTab = 'pack';
