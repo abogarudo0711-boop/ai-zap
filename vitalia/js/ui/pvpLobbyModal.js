@@ -4,15 +4,15 @@
  * - 部屋をつくる（4桁ルームコード発行＆待機）
  * - 部屋に入る（Wi-Fi内の待機中ルーム一覧からワンタップ参加 ／ 4桁コード入力）
  */
-import { ELEMENTS, getCardById, validateDeckCards } from '../data/cards.js?v=76';
+import { ELEMENTS, getCardById, validateDeckCards } from '../data/cards.js?v=77';
 import {
   checkLanPvpServer,
   createLanRoom,
   extractDeckFlairs,
   joinLanRoom,
   listLanRooms
-} from '../network/lanPvpClient.js?v=76';
-import { saveGameState } from '../storage/gameStorage.js?v=76';
+} from '../network/lanPvpClient.js?v=77';
+import { saveGameState } from '../storage/gameStorage.js?v=77';
 import { SFX } from './sound.js';
 
 function escapeHtml(str) {

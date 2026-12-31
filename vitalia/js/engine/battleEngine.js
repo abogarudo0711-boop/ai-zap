@@ -8,7 +8,7 @@
  * - 📜 構造化行動記録（最大200件）：自分／相手／ターン／種別タグ付きで全履歴をいつでも振り返り可能
  * - 複数状態異常（statuses配列）・コーチラグ固有😴眠気脱力ガード(-30)・✨無痛状態・🛡反動無効・2T技エネ割引
  */
-import { STATUS_INFO, WEAKNESS_BONUS, getCardById, isWeakAgainst } from '../data/cards.js?v=76';
+import { STATUS_INFO, WEAKNESS_BONUS, getCardById, isWeakAgainst } from '../data/cards.js?v=77';
 
 let uidSeq = 1;
 let logSeq = 1;
@@ -809,6 +809,13 @@ function applyCardEffect(state, playerIndex, eff, sourceName, targetUid = null, 
     }
     const labels = eff.inflictEnemyStatuses.map((s) => `${STATUS_INFO[s]?.icon || ''}${STATUS_INFO[s]?.name || s}`).join('＆');
     addLog(state, `　→ 相手バトル場を ${labels} 状態にした！`, playerIndex, logKind);
+  }
+  if (eff.grantPainless && p.active) {
+    p.active.painless = true;
+    p.active.sleepLocked = false;
+    const activeName = getCardById(p.active.cardId)?.name || 'バトル場';
+    addLog(state, `　→ ✨ 《${activeName}》は無痛状態になった！（全状態異常のデメリット無効！）`, playerIndex, logKind);
+    pushEvent(state, 'painless_on', { player: playerIndex, uid: p.active.uid });
   }
   if (eff.selfStatus && p.active) {
     addStatus(p.active, eff.selfStatus);

@@ -2,8 +2,8 @@
  * battleView.js
  * VITALIA 全画面バトル盤面UI（V3：初期たね手動選択 ＋ 攻撃/被弾/サポート/チート全エフェクト実装）
  */
-import { ELEMENTS, STATUS_INFO, WEAKNESS_BONUS, getCardById, getWeaknessElement, isForbiddenCard, isWeakAgainst } from '../data/cards.js?v=76';
-import { DUNGEON_BUFFS } from '../data/stages.js?v=76';
+import { ELEMENTS, STATUS_INFO, WEAKNESS_BONUS, getCardById, getWeaknessElement, isForbiddenCard, isWeakAgainst } from '../data/cards.js?v=77';
+import { DUNGEON_BUFFS } from '../data/stages.js?v=77';
 import {
   activateZone,
   attachEnergy,
@@ -33,12 +33,12 @@ import {
   setupPlaceBasic,
   setupReturnToHand,
   useMove
-} from '../engine/battleEngine.js?v=76';
-import { executeNextAiStep } from '../engine/cpuAi.js?v=76';
-import { getFlairTier, recordMissionProgress, saveGameState } from '../storage/gameStorage.js?v=76';
-import { renderCardElement } from './cardRenderer.js?v=76';
+} from '../engine/battleEngine.js?v=77';
+import { executeNextAiStep } from '../engine/cpuAi.js?v=77';
+import { getFlairTier, recordMissionProgress, saveGameState } from '../storage/gameStorage.js?v=77';
+import { renderCardElement } from './cardRenderer.js?v=77';
 import { SFX } from './sound.js';
-import { openTypeChartModal } from './typeChartModal.js?v=76';
+import { openTypeChartModal } from './typeChartModal.js?v=77';
 
 export function launchBattleModal({
   gameState,

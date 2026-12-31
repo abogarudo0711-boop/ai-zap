@@ -16,7 +16,7 @@ import {
   getWeaknessElement,
   isForbiddenCard,
   validateDeckCards
-} from '../data/cards.js?v=76';
+} from '../data/cards.js?v=77';
 import {
   BUDDY_ELEMENT_DECK_PRESETS,
   HOLO_UNLOCK_COST,
@@ -32,10 +32,10 @@ import {
   saveGameState,
   setActiveDeckId,
   setEquippedFlairTier
-} from '../storage/gameStorage.js?v=76';
-import { renderCardElement } from './cardRenderer.js?v=76';
+} from '../storage/gameStorage.js?v=77';
+import { renderCardElement } from './cardRenderer.js?v=77';
 import { SFX } from './sound.js';
-import { buildTypeMiniStripHtml, openTypeChartModal } from './typeChartModal.js?v=76';
+import { buildTypeMiniStripHtml, openTypeChartModal } from './typeChartModal.js?v=77';
 
 function getCategoryLabel(card) {
   if (card.type === 'leader') return '👑 リーダーカード';

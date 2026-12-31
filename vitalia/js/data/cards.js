@@ -313,8 +313,8 @@ export const CARDS = [
     leaderHp: 270,
     zoneCost: 6,
     zoneName: '禁断の深夜解放',
-    zoneDesc: '相手バトル場に10ダメージ！さらに相手と自分のバトル場をどちらも🍔満腹＆💢筋肉痛にする！',
-    zoneEffect: { directEnemyDamage: 10, inflictEnemyStatuses: ['full', 'sore'], selfStatuses: ['full', 'sore'] },
+    zoneDesc: '相手バトル場に10ダメージ！自分のバトル場を✨無痛状態にし、相手と自分のバトル場をどちらも🍔満腹＆💢筋肉痛にする！',
+    zoneEffect: { directEnemyDamage: 10, grantPainless: true, inflictEnemyStatuses: ['full', 'sore'], selfStatuses: ['full', 'sore'] },
     flavor: '「今日は頑張っただろ？……お前も相手も、背徳の夜へ引きずり込んでやる。」',
     art: imgArt('leader_cheat_kuro.jpg', 'prism', 'ex')
   },
@@ -328,8 +328,8 @@ export const CARDS = [
     leaderHp: 270,
     zoneCost: 6,
     zoneName: '禁断の深夜解放',
-    zoneDesc: '相手バトル場に10ダメージ！さらに相手と自分のバトル場をどちらも🍔満腹＆💢筋肉痛にする！',
-    zoneEffect: { directEnemyDamage: 10, inflictEnemyStatuses: ['full', 'sore'], selfStatuses: ['full', 'sore'] },
+    zoneDesc: '相手バトル場に10ダメージ！自分のバトル場を✨無痛状態にし、相手と自分のバトル場をどちらも🍔満腹＆💢筋肉痛にする！',
+    zoneEffect: { directEnemyDamage: 10, grantPainless: true, inflictEnemyStatuses: ['full', 'sore'], selfStatuses: ['full', 'sore'] },
     flavor: '「黄金に輝く背徳の夜へようこそ。満腹も痛みも、すべて力に変えろ。」',
     art: imgArt('leader_cheat_kuro.jpg', 'gold', 'crown')
   },
